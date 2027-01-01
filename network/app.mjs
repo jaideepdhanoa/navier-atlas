@@ -231,6 +231,7 @@ async function candidates(c,d,q,body,mode){
   const held=d.routes.filter(r=>!r.path);
   const locations=held.filter(r=>r.location_review);
   const locationNotes={
+    water:'Both docks are recorded in their cities.',
     missing:'Both docks are recorded. The route is missing its city references.',
     alias:'The route uses an older city name. Its docks are shown at their recorded locations.',
     membership:'The docks are recorded. Their city is missing from the regional network.'

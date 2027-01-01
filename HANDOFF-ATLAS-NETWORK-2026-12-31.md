@@ -4,6 +4,10 @@
 
 The public explorer builds separately from scoped partner pages. The shared planner and checked segment renderer are also used for the employer, Fleet Investors and Public Partners maps. Protected routes, API, middleware and the source data remain in place. Geographic views suppress unverified paths. The two Dubai alternatives remain optional studies.
 
+## January 1 update
+
+The [release candidate notes](docs/ATLAS-NETWORK-PLAN.md#january-1-release-candidate) supersede the earlier hold and ownership instructions below. Use deployment history to verify the production commit. The older preview links cover only the explorer.
+
 ## Coastal revision
 
 [Review the Palm](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=palm) · [Inspect all 47 original Dubai candidates](docs/ATLAS-SHORELINE-REVIEW.md). The current preview supersedes the initial one. The shared-terminal filter groups exact boarding points, including four checked links at Mina Rashid. The first water layer missed piers and the trunk shortcut. Through traffic now goes seaward. Only Atlantis routes use the western bridge opening. Its clearance remains unverified. Modelled times are unchanged.

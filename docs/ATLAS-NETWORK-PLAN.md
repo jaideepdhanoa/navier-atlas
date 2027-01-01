@@ -6,7 +6,15 @@ The global map should lead with a legible service network. Keep candidate routes
 
 **Current checkpoint** · [Palm Jumeirah](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=palm) · [All Dubai](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae) · [Before and after measurements](ATLAS-SHORELINE-REVIEW.md)
 
-The latest explorer supersedes the earlier previews. Production is unchanged. Resume at checkpoint 4 with the source owner. [Floating Bridge](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=bridge) · [37 Dubai coastal holds](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&review=coast) · [Harbor review](ATLAS-HARBOR-REVIEW.md)
+The links here show the historical explorer preview. For the integrated site use [Atlas](https://navier-atlas.vercel.app) after the full release. [Floating Bridge](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=bridge) · [37 Dubai coastal holds](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&review=coast) · [Harbor review](ATLAS-HARBOR-REVIEW.md)
+
+## January 1 release candidate
+
+This entry supersedes earlier ownership and release holds. The Atlas maintainer owns source reconciliation, signing off the data manifest, build, testing and deployment. Use PR 436 and the production deployment history to check rollout status.
+
+* Reconciled city references and partner scopes without changing the original 6,490 route geometries or economic inputs. Unresolved and disputed cards stay unpriced. The source manifest covers the six global inputs and 96 runtime proposals.
+* Verified 507 displayed candidates and 166 service legs on land polygons in both geographic and projected coordinates. The 13 story and 1,104 mesh source warnings remain distinct from paths admitted for display. Keep the 37 Dubai holds, the Palm clearance notice and the split at Floating Bridge.
+* Check full output with RELEASE=1, public build and site generation, release preflight, network.config.mjs in tests/e2e and served access parity. Use the generated middleware, API and configuration alongside all the static output. Never promote the explorer-only preview. Check public deep links, partner protections, and the production alias after rollout.
 
 ## Resume checklist
 
@@ -19,7 +27,7 @@ Work on the branch above. Read this file, the latest handoff and the branch diff
 | 3 | Verified | Build fast place search, shared links, market navigation and a vector map. | UAE and Dubai appear first. City, region, line, stop and journey states restore after a reload. |
 | 4 | Verified | Check Dubai, expand to Abu Dhabi and Ras Al Khaimah, then the Bay Area and remaining markets. | Document path coverage and unresolved cases. Check every phase, transfer rules and disconnected pairs. |
 | 5 | Build verified | Integrate into the existing build. Preserve separate copies for restricted audiences. | Run the build, public-data checks, planner and geometry tests, plus desktop and mobile end-to-end tests. |
-| 6 | Preview verified, release blocked | Verify the preview, merge reviewed changes and release through the existing project. | Record branch, commit and deployment URLs. Confirm the public map, share paths, access boundaries and rollback target on the served release. |
+| 6 | Full release checks | Verify the preview, merge reviewed changes and release through the existing project. | Record branch, commit and deployment URLs. Confirm the public map, share paths, access boundaries and rollback target on the served release. |
 
 ## Scope of changes
 
