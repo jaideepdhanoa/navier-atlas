@@ -10,9 +10,9 @@ for(const [name,width,height] of [['desktop',1440,900],['phone',390,844]]){
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',m=>{if(m.type()==='error'&&errors.length<5)errors.push(m.text().slice(0,140))});
     try{
-      await page.goto('/');
+      await page.goto('/',{waitUntil:'domcontentloaded'});
       await expect(page.locator('h1')).toHaveText('Global atlas');
-      if(process.env.REAL_MAP)await page.waitForLoadState('networkidle',{timeout:12000}).catch(()=>{});
+      if(process.env.REAL_MAP)await expect(page.locator('#map')).toHaveAttribute('data-idle','true',{timeout:30000});
       await shot(page,name+'-global');
       const search=page.locator('#search');
       await search.fill('UAE');
@@ -33,7 +33,15 @@ for(const [name,width,height] of [['desktop',1440,900],['phone',390,844]]){
       if(process.env.REAL_MAP){
         await expect(page.locator('#map canvas')).toBeVisible({timeout:12000});
         await expect(page.locator('#map')).toHaveAttribute('data-tiles','loaded',{timeout:25000});
-        await page.waitForLoadState('networkidle',{timeout:12000}).catch(()=>{});
+        await expect(page.locator('#map')).toHaveAttribute('data-idle','true',{timeout:30000});
+      }
+      if(process.env.REAL_MAP){
+        const labels=page.locator('#mapLabels button');
+        expect(await labels.count()).toBeGreaterThanOrEqual(8);
+        for(const label of await labels.all()){
+          const b=await label.boundingBox();
+          expect(b.x>=stage.x&&b.x+b.width<=stage.x+stage.width&&b.y>=stage.y&&b.y+b.height<=stage.y+stage.height).toBeTruthy();
+        }
       }
       await shot(page,name+'-dubai');
       await page.locator('select[data-change=from]').selectOption('bluewaters');

@@ -1,0 +1,104 @@
+// Validate the files people actually receive, including each scoped variant.
+// No browser, network access or trusted JavaScript evaluation required.
+import {readFileSync as read, readdirSync, existsSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {createHash} from 'node:crypto';
+import assert from 'node:assert/strict';
+import {checked,inventory,excludedIds} from './screen.mjs';
+import {validPath} from './attach.mjs';
+
+const root=resolve(process.argv[2]||'_dist');
+const txt=file=>read(join(root,file),'utf8');
+const json=file=>JSON.parse(txt(file));
+const places=json('network/places.json');
+const rules=name=>read(new URL('../docs/'+name,import.meta.url),'utf8').split(/\r?\n/).map(s=>s.trim()).filter(s=>s&&!s.startsWith('#'));
+const guard=['index.html',...readdirSync(join(root,'network'),{recursive:true}).filter(s=>/\.(json|mjs|css)$/.test(s)&&!s.startsWith('maplibre-gl')).map(s=>'network/'+s)];
+let payload=guard.map(txt).join('\n');
+for(const phrase of rules('EXCLUSION-ALLOWLIST.txt'))payload=payload.replace(new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),' ');
+for(const rule of rules('EXCLUSION-TOKENS.txt'))assert(!new RegExp(rule,'i').test(payload),'Public data failed the exclusion check at rule '+rules('EXCLUSION-TOKENS.txt').indexOf(rule));
+const water=JSON.parse(read(new URL('./water.json',import.meta.url)));
+const sources=new Map(inventory.map(f=>[f.properties.id,f.properties]));
+const seen=new Set(),mapped=new Set(),audiences=new Set(),allRoutes=new Set();
+let hubCount=0,hydrated=0,bundles=0,copies=0,paths=0;
+function checkCandidate(route) {
+  const p=sources.get(route.id),record=checked.get(route.id);
+  assert(p && record && !excludedIds.has(p.from) && !excludedIds.has(p.to),route.id);
+  assert(!p.exec_only&&!p.internal&&!p._quarantine&&!p.partner_overlay&&!p.render_hidden&&p.enabled!==false&&p.relevance!=='hide',route.id);
+  const expected=route.a&&route.b&&record.path||undefined;
+  assert.deepEqual(route.path,expected,route.id);
+  if(record.mapped)assert(!('fare' in route)&&route.distance===record.mapped,route.id);
+  allRoutes.add(route.id);
+  if(route.path)mapped.add(route.id);
+}
+function checkHub(hub,canonical=false){
+  const file=new URL('../employer-hub/hubs/'+hub.id+'/hub.json',import.meta.url);
+  const digest=createHash('sha256').update(read(file)).digest('hex');
+  for(const l of hub.lines){
+    assert(!l.water_path?.length,l.id);
+    for(const [index,s] of l.segments.entries()){
+      const k=hub.id+'/'+l.id+'/'+index,record=water[k];
+      if(canonical){
+        assert(record&&!seen.has(k)&&record.hub_sha256===digest,k);
+        assert(['pass','hold'].includes(record.status),k);
+        seen.add(k);
+      }
+      const pass=record?.status==='pass'&&record.hub_sha256===digest&&validPath(record);
+      assert.equal(!!s.schematic,!pass,k);
+      assert.deepEqual(s.water_path,pass?record.path:[],k);
+      if(canonical&&pass)paths++;
+      if(!canonical)copies++;
+    }
+  }
+}
+function html(file){
+  const doc=txt(file);
+  assert(doc.includes('/network/app.mjs')&&!doc.includes('atlas-data.js'),file);
+}
+html('index.html');
+for(const [kind,items] of [['cluster',places.clusters],['region',places.regions],['city',places.cities]]){
+  for(const item of items)html(kind+'/'+item.id+'/index.html');
+}
+for(const city of places.cities){
+  const file='network/data/'+city.id+'.json';
+  const content=txt(file);
+  assert(!/"(?:internal|_quarantine|partner_id|source_url|_handoff_bp_id|contact_email|archetype_scores|posture)":|"exec_only":true|[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(content),file);
+  const d=JSON.parse(content);
+  assert.equal(d.routes.length,city.routes,city.id);
+  assert.equal(d.routes.filter(r=>r.path).length,city.screened,city.id);
+  for(const route of d.routes)checkCandidate(route);
+  if(d.hub){hubCount++;checkHub(d.hub,true)}
+}
+json('network/links.json').forEach(checkCandidate);
+assert.equal(seen.size,Object.keys(water).length);
+assert.equal(hubCount,15);
+assert.equal([...seen].filter(id=>id.startsWith('dubai/')&&water[id].status==='pass').length,11);
+assert.equal([...seen].filter(id=>id.startsWith('bay-area/')&&water[id].status==='pass').length,24);
+for(const file of ['app.mjs','chart.mjs','registry.mjs','planner.mjs','explorer.css','maplibre-gl.js','maplibre-gl.css','maplibre-license.txt']){
+  assert(txt('network/'+file).length>0,file);
+}
+if(!process.argv.includes('--explorer-only')){
+  assert(existsSync(join(root,'middleware.js')),'missing access middleware');
+  for(const file of readdirSync(root,{recursive:true})){
+    if(/(^|\/)hub-data\.js$/.test(file)){
+      const m=txt(file).match(/window\.EMPLOYER_HUB_DATA\s*=\s*(\{.*\});/);
+      assert(m,file);
+      checkHub(JSON.parse(m[1]));
+      audiences.add(file.split('/')[0]);
+      hydrated++;
+    }
+    if(/(^|\/)atlas-data\.js$/.test(file)){
+      const data=txt(file).match(/^window\.ROUTES=(\[.*\]);/m);
+      assert(data,file);
+      for(const route of JSON.parse(data[1])){
+        const id=route.properties.id,rec=checked.get(id);
+        assert(rec?.path&&!rec.mapped&&!route.properties.geometry_smooth,file+' '+id);
+        assert.deepEqual(route.geometry.coordinates,rec.path,file+' '+id);
+      }
+      bundles++;
+    }
+  }
+  for(const section of ['employers','public-partners','fleet-investors'])assert(audiences.has(section),section);
+  assert(bundles>1);
+}
+console.log('Verified output', {cities:places.cities.length,hubCount,paths,held:seen.size-paths,charted:mapped.size,
+  review:allRoutes.size-mapped.size,hydrated,copies,bundles});

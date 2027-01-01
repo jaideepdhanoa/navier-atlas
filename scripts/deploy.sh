@@ -27,9 +27,9 @@ cd "$ROOT"
 : "${VERCEL_TOKEN:?VERCEL_TOKEN not set — provision it as an environment secret, never in git}"
 
 # 1 · pre-flight deps (gitignored node_modules; install on first run)
-if [ ! -d scripts/preflight/node_modules ]; then
+if [ ! -f scripts/preflight/node_modules/maplibre-gl/dist/maplibre-gl.js ]; then
   echo "→ installing pre-flight deps…"
-  ( cd scripts/preflight && npm install --silent --no-audit --no-fund )
+  ( cd scripts/preflight && npm ci --silent --no-audit --no-fund )
 fi
 
 # 2 · build the full deploy tree _dist/ from data-clean/ (Claude owns render+build; Tasklet delivers DATA).
@@ -40,6 +40,11 @@ fi
 echo "→ building deploy tree (_dist/) from data-clean/…  (profile: ${BUILD_PROFILE:-public})"
 BUILD_PROFILE="${BUILD_PROFILE:-public}" node scripts/build.mjs --profile="${BUILD_PROFILE:-public}"
 BUILD_PROFILE="${BUILD_PROFILE:-public}" node scripts/build-site.mjs --profile="${BUILD_PROFILE:-public}"
+
+if [ "${BUILD_PROFILE:-public}" = public ]; then
+  node --test network/test-*.mjs
+  node network/verify.mjs _dist
+fi
 
 # 2b · route linkage audit (advisory unless RELEASE=1 or partner-scoped strict).
 echo "→ route linkage audit…"

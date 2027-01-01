@@ -100,6 +100,7 @@ function service(c,d,q,body){
   const net=makeNetwork(d.hub,{design,phase,seasonal:seasons&&q.get('season')==='on'});
   const cover=coverage(net),stops=new Map(net.stops.map(s=>[s.key,s]));
   const line=net.lines.find(l=>l.id===q.get('line'));
+  const reviews=new Map(d.hub.lines.flatMap(l=>l.segments.filter(s=>s.review).map(s=>[s.id,s.review])));
   const stop=stops.get(q.get('stop'));
   const from=stops.get(q.get('from')),to=stops.get(q.get('to'));
   const trip=from&&to?planTrip(net,from.key,to.key):null;
@@ -125,6 +126,7 @@ function service(c,d,q,body){
     const total=line.segments.reduce((n,s)=>n+(s.mapped_nm||0),0);
     body+='<div class="detail">'+btn(here({line:null}),'×','dismiss','aria-label="Clear line"')+
        '<strong>'+html(line.name)+'</strong>'+text(line.stops.length+' stops'+(total&&line.segments.every(s=>s.mapped_nm)?' · '+total.toFixed(1)+' nmi of mapped segments':''))+
+       line.segments.filter(s=>s.schematic).map(s=>text(compact(stops.get(s.from).name)+' → '+compact(stops.get(s.to).name)+' · '+(reviews.get(s.id)||'Path review pending'))).join('')+
        line.stops.map(k=>btn(here({stop:k}),html(stops.get(k).name),'station')).join('')+'</div>';
   }
   const opts=[['','Select station'],...net.stops.map(s=>[s.key,compact(s.name)]).sort((a,b)=>a[1].localeCompare(b[1]))];
@@ -138,13 +140,13 @@ function service(c,d,q,body){
         body+='<div class="leg">'+dot(l.color,l.name)+'<small>'+html(compact(stops.get(leg.from).name))+' → '+html(compact(stops.get(leg.to).name))+' · '+leg.minutes+' min</small></div>';
       }
       body+=text('Service model'+(trip.transferMinutes?' including '+trip.transferMinutes+' min for transfers':'')+'. Timings depend on the final route.');
-      if(trip.schematic)body+=text('Part of this journey is awaiting path review. Only checked segments are drawn.');
+      if(trip.schematic)body+=text('Part of this journey needs a path check. Only checked segments are drawn.');
     }else if(from&&to)body+=text(from===to?'Select two different stations.':'No permitted journey at this phase within '+net.maxTransfers+' changes.');
     else body+=text('Select the other station to see your journey.');
     body+='</div>';
   }
   body+=sect('Lines',net.lines.length)+net.lines.map(l=>lineCard(l,l===line,net)).join('');
-  if(missing)body+=text(missing+' of '+segments.length+' segments are awaiting water checks. Pair counts include modelled links.');
+  if(missing)body+=text(missing+' of '+segments.length+' segments need water checks. Pair counts include modelled links.');
   body+=text('Planning scenarios only. Line colors identify services. Double rings mark possible transfers.');
   for(const l of net.lines){
     for(const s of l.segments){
@@ -164,7 +166,7 @@ function service(c,d,q,body){
       muted:!highlight.has(s.key)&&!important,target:here({stop:s.key,from:null,to:null})});
     if(highlight.has(s.key)||important)focus.push(xy(s));
   }
-  return {body,paths,pins,focus:stop?[xy(stop)]:focus,zoom:stop?14:13,key:dot('#f4f7f6','Station')+'<span><em></em>Transfer</span>'+(line?dot(line.color,line.name):'')};
+  return {body,service:true,paths,pins,focus:stop?[xy(stop)]:focus,zoom:stop?14:13,key:dot('#f4f7f6','Station')+'<span><em></em>Transfer</span>'+(line?dot(line.color,line.name):'')};
 }
 function candidates(c,d,q,body,mode){
   const research=mode==='research',expand=mode==='expand',scope=q.get('scope')||'local';
@@ -184,7 +186,7 @@ function candidates(c,d,q,body,mode){
   if(!matches.length)body+=text('No matching links. Select Research for recorded locations and pending paths.');
   body+=matches.slice(0,max).map(r=>row(here({route:r.id,dock:null}),r.from+' → '+r.to,r.status+(r.distance?' · '+r.distance+' nmi':''),r.path?mint:muted)).join('');
   if(research||!matches.length)body+=sect('Locations',d.stops.length)+d.stops.map(s=>row(here({dock:s.id,route:null,view:'research'}),s.name)).join('');
-  body+=text('Distances refer to the original study. The shoreline screen does not verify operating access or depth.');
+  body+=text('Distances are study estimates unless marked as modelled water paths. Depth and operating access require separate checks.');
   const display=selected?[selected]:research?[]:matches.slice(0,expand?10:6);
   const paths=display.filter(r=>r.path).map(r=>routePath(r,!!selected));
   const pins=[];
@@ -211,7 +213,9 @@ function navigate(to,replace=false){
   if(replace)history.replaceState({},'',to);
   else if(to!==location.pathname+location.search)history.pushState({},'',to);
   $('search').value='';closeSearch();$('search').blur();
-  document.body.classList.remove('expanded');$('handle').setAttribute('aria-expanded','false');
+  const retainPanel=new URL(to,location.origin).pathname===location.pathname&&document.body.classList.contains('expanded');
+  document.body.classList.toggle('expanded',retainPanel);
+  $('handle').setAttribute('aria-expanded',retainPanel);
   render();
 }
 async function render(){
@@ -221,7 +225,8 @@ async function render(){
       reg=await get('places');cities=new Map(reg.cities.map(c=>[c.id,c]));markets=new Map(reg.clusters.map(c=>[c.id,c]));regions=new Map(reg.regions.map(c=>[c.id,c]));
     }
     const [,kind,k]=location.pathname.split('/'),key=decodeURIComponent(k||''),q=new URLSearchParams(location.search);
-    const city=cities.get(reg.aliases[key]||key),other=kind==='region'?regions.get(key):markets.get(key);
+    const alias=new Map([['azerbaijan','azerbaijan-caspian'],['kazakhstan','kazakhstan-caspian']]);
+    const city=cities.get(reg.aliases[key]||key)||cities.get(key.split('__')[0]),other=kind==='region'?regions.get(key):markets.get(key)||markets.get(alias.get(key));
     let view;
     if(kind==='city'&&city)view=await cityView(city,q);
     else if(['region','cluster'].includes(kind)&&other)view=await area(kind,other);
@@ -231,6 +236,11 @@ async function render(){
     $('mapTitle').textContent='Navier Atlas  /  '+view.title;document.title=view.title+' · Navier Atlas';
     const {pins,paths=[],focus=pins.map(p=>p.xy)}=view;
     map.show({...view,pins,paths,focus});
+    const panel=$('side'),detail=panel.querySelector('.detail');
+    if(detail&&panel.clientHeight<460){
+      const start=detail.getBoundingClientRect().top-panel.getBoundingClientRect().top;
+      panel.scrollTop=Math.max(0,start-(q.get('from')||q.get('to')?98:12));
+    }
   }catch(e){
     if(id!==rev)return;
     console.error(e);$('side').innerHTML='<div class="message">This view could not load. '+btn('/','Return to world','action')+'<button class="action" id="retry">Retry</button></div>';

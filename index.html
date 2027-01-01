@@ -1859,8 +1859,11 @@ map.on('load', () => {
       // route (made it hard to select a city at clustered zooms). Let the city/cluster handler run instead.
       const nodeLayers = ['city-points','priority-points','city-clusters','poi-clusters'].filter(l=>map.getLayer(l));
       if (nodeLayers.length && map.queryRenderedFeatures(e.point, { layers: nodeLayers }).length) return;
+      // A hit contains a clipped tile fragment. Frame the full screened route.
+      const [route] = _routeFeats([e.features[0].properties.id]);
+      if (!route) return;
       _ROUTE_CLICK = true;
-      selectRoute(e.features[0]);
+      selectRoute(route);
     });
     map.on('mouseenter', layer, () => map.getCanvas().style.cursor='pointer');
   });

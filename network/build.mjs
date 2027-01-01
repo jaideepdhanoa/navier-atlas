@@ -24,11 +24,13 @@ const cleanName=s=>String(s||'').replace(/_/g,' ').replace(/\s+/g,' ').trim().sl
 const safeId=k=>{if(!/^[\p{L}\p{N}_.-]+$/u.test(k)||k.startsWith('.'))throw Error('Invalid place id '+k);return k};
 function hubService(hub){
   const h=checkedHub(hub);
+  const evidence=read('network/water.json');
   const service={id:h.id,trip_planner:pick(h.trip_planner||{},'transfer_min max_transfers enabled'),
     network:pick(h.network||{},'show_seasonal_default'),
     stops:h.stops.map(s=>pick(s,'key label lng lat role phase phase_max hub_rank seasonal cluster approach_m corrected exec_only')),
     lines:h.lines.map(l=>({...pick(l,'id name type color stops phase phase_max seasonal cluster exec_only'),
-      segments:l.segments.map(s=>pick(s,'id from to water_min mapped_nm water_path schematic phase phase_max seasonal exec_only'))}))};
+      segments:l.segments.map(s=>({...pick(s,'id from to water_min mapped_nm water_path schematic phase phase_max seasonal exec_only'),
+        review:s.schematic?(evidence[s.id]?.reason==='No connected channel'?'No continuous water path found':'Terminal location needs review'):undefined}))}))};
   for(const l of service.lines){
     if(!/^#[0-9a-f]{6}$/i.test(l.color))l.color='#80d7c0';
     for(const s of l.segments)if(!s.schematic&&s.water_path.length<2)throw Error('Unchecked '+s.id);
