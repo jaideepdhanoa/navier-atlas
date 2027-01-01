@@ -2,6 +2,7 @@
 // Hub partners no longer depend on a frozen _map_scope.cluster_city_ids allowlist.
 
 import fs from 'node:fs';
+import { partnerBoundary } from './partner-boundaries.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -173,13 +174,16 @@ export function hubRolloutCities(partner, clusterById, { pageKind = 'hub-index',
 /** Materialize live scope for audit / optional JSON sync. */
 export function materializeLiveMapScope(partner, clusterById) {
   const keys = [...sealedRegistryKeys(partner)].sort();
-  const cities = [...resolveInheritedCityIds(partner, clusterById, { pageKind: 'hub-index' })].sort();
+  const boundary = partnerBoundary(partner, clusterById, {display:false});
+  const inherited = [...resolveInheritedCityIds(partner, clusterById, { pageKind: 'hub-index' })];
+  const cities = inherited.filter(boundary.allows).sort();
   return {
     _doc: 'Live cluster inheritance (scripts/partner-scope.mjs) — auto-synced from CLUSTERS.json',
     generated: new Date().toISOString(),
     source: 'live_cluster_inheritance',
     registry_keys: keys,
     cluster_city_ids: cities,
+    excluded_from_inheritance: inherited.filter(id => !boundary.allows(id)).sort(),
     inheritance_policy: 'covered_markets_and_footprint_union_cluster_members',
   };
 }
@@ -214,6 +218,7 @@ export function scopeDriftReport(partner, clusterById) {
     layout: partner.layout || 'flat',
     is_hub: isHubPartner(partner),
     sealed_registry_keys: live.registry_keys,
+    excluded_from_inheritance: live.excluded_from_inheritance,
     stored_city_count: stored.size,
     live_city_count: liveSet.size,
     missing_from_stored: missing,

@@ -33,7 +33,7 @@ export function planScopeSync(root = ROOT, only = []) {
     if (isDeepStrictEqual([...stored].sort(), live)) continue;
     const previous = new Set(stored);
     const added = live.filter(k => !previous.has(k));
-    const boundary = partnerBoundary(partner, byId);
+    const boundary = partnerBoundary(partner, byId, {display:false});
     const missing = added.filter(k => !cities.has(k));
     const held = live.filter(k => !boundary.allows(k));
     if (missing.length) conflicts.push(id + ' missing city records: ' + missing.join(', '));

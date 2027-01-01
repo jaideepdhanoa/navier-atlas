@@ -309,6 +309,14 @@ head('§3.8  partner scope drift (hub _map_scope vs CLUSTERS.json)');
 }
 
 if (RELEASE) {
+  head('Built route and service evidence');
+  for (const check of ['network/verify.mjs','network/verify-loi.mjs']) {
+    const result = spawnSync(process.execPath, [check, '_dist'], {cwd:ROOT, encoding:'utf8'});
+    if (result.stdout) process.stdout.write(result.stdout);
+    if (result.stderr) process.stderr.write(result.stderr);
+    if (result.status !== 0) fail(check + ' failed on the built site');
+    else ok(check + ' passed');
+  }
   head('Partner exclusions in the built maps and share pages');
   const gate = spawnSync(process.execPath, ['scripts/verify-partner-boundaries.mjs', '_dist'],
     {cwd: ROOT, encoding: 'utf8'});
@@ -367,8 +375,13 @@ head('§3.9  market coverage audit (cluster_id taxonomy)');
   if (audit.stderr) process.stderr.write(audit.stderr);
   let restampCount = null;
   try {
+    if (audit.status !== 0) throw Error('coverage command failed, refusing stale receipt');
     const live = JSON.parse(fs.readFileSync(path.join(ROOT, 'handoff/partner-map-model/MARKET-COVERAGE-AUDIT-LIVE.json'), 'utf8'));
-    restampCount = (live.A_restamp || []).length;
+    if (!Array.isArray(live.A_restamp) || !Array.isArray(live.E_unresolved_endpoint_route_ids))
+      throw Error('missing route assignment results');
+    const orphans = live.E_unresolved_endpoint_route_ids.length;
+    if (RELEASE && orphans) fail(orphans + ' routes have no registered endpoint city');
+    restampCount = live.A_restamp.length;
     const empty = (live.B_truly_empty_markets || []).length;
     const sparse = (live.C_sparse_markets || []).length;
     const isolated = Object.values(live.D_isolated_cities || {}).reduce((n, a) => n + a.length, 0);

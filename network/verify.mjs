@@ -4,6 +4,7 @@ import {readFileSync as read, readdirSync, existsSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
+import {heldPairs} from './location-review.mjs';
 import {checked,inventory,excludedIds} from './screen.mjs';
 import {validPath,bridgeNotice,bridgeReviews} from './attach.mjs';
 
@@ -32,8 +33,9 @@ function checkCandidate(route) {
   assert.equal(route.bridge_review,record.bridge_review,route.id);
   assert.equal(route.terminal_review,record.terminal_review,route.id);
   if(route.location_review){
-    assert(['alias','membership','missing'].includes(route.location_review),route.id);
+    assert(['alias','membership','missing','water'].includes(route.location_review),route.id);
     assert(!route.path && !route.fare && !route.distance && !record.path,route.id);
+    assert.deepEqual(route.endpoints,heldPairs[route.id],route.id);
     assert.deepEqual(route.endpoints,[p.from||p.from_node||p.from_node_id,p.to||p.to_node||p.to_node_id]);
     for(const [i,id] of route.endpoints.entries()){
       assert(!excludedIds.has(id) && dockIds.has(id),route.id);
@@ -100,7 +102,7 @@ for(const city of places.cities){
   if(d.hub){hubCount++;checkHub(d.hub,true)}
 }
 json('network/links.json').forEach(checkCandidate);
-assert.equal(locationChecks.size,32,'Reconcile changes to the location register');
+assert.deepEqual(locationChecks,new Set(Object.keys(heldPairs)),'Reconcile changes to the location register');
 assert.equal(allRoutes.size,inventory.length-616,'Reconcile changes to visibility and assignments');
 assert.equal(seen.size,Object.keys(water).length);
 assert.equal(hubCount,15);

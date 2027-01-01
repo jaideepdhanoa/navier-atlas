@@ -312,7 +312,12 @@ function scopeForPartner(data, slug, opts = {}) {
   const CLUSTER_BRIEFS = {};
   for (const [cid, brief] of Object.entries(data.CLUSTER_BRIEFS || {})) if (clIds.has(cid)) CLUSTER_BRIEFS[cid] = brief;
   let scoped = { FEATURES_BY_TYPE, ROUTES, STORIES, VESSEL_SPECS: data.VESSEL_SPECS, CITY_BRIEFS, PARTNERS: { [slug]: boundary.clientPartner() }, ROUTE_ECONOMICS, PARTNER_ECONOMICS, CLUSTERS, CLUSTER_BRIEFS };
-  const market = opts.market || null;
+  // Curation re-inserts the selected market. Use the filtered copy so
+  // a deep link cannot bring held journeys or source notes back.
+  const market = opts.market
+    ? scoped.PARTNERS[slug].markets.find(m => m.slug === opts.market.slug)
+    : null;
+  if (opts.market && !market) throw Error('Unknown scoped market ' + opts.market.slug);
   scoped = applyRouteDisplay(scoped, {
     partner: scoped.PARTNERS[slug],
     market,
@@ -537,12 +542,13 @@ const marketCities = (m) => [].concat(m.anchor_cities || [], ...((m.phases || []
 for (const slug of Object.keys(data.PARTNERS)) {
   const partner = data.PARTNERS[slug];
   if (isHubPartner(partner)) {
+    const client = partnerBoundary(partner, clusterById).clientPartner();
     const anchors = [...hubRolloutCities(partner, clusterById, { pageKind: 'hub-index' })];
-    emitPage(slug, '', scopeForPartner(data, slug, { keepCities: anchors, pageKind: 'hub-index', expandRegion: false, inheritClusters: true }), null, false, partnerMeta(partner));
+    emitPage(slug, '', scopeForPartner(data, slug, { keepCities: anchors, pageKind: 'hub-index', expandRegion: false, inheritClusters: true }), null, false, partnerMeta(client));
     for (const m of partner.markets) {
       const mCities = [...hubRolloutCities(partner, clusterById, { pageKind: 'market', market: m })];
       const scoped = scopeForPartner(withMarketAnchors(data, slug, m, mCities), slug, { keepCities: mCities, pageKind: 'market', market: m, expandRegion: false, routesWithin: true, inheritClusters: true });
-      emitPage(slug, m.slug, scoped, m.slug, true, partnerMeta(partner, m));
+      emitPage(slug, m.slug, scoped, m.slug, true, partnerMeta(client, client.markets.find(row => row.slug === m.slug)));
       // Per-city share pages under each market (e.g. /grab/penang/city/langkawi-malaysia).
       if (!scoped.error) {
         for (const cid of scoped.keep) {

@@ -44,7 +44,9 @@ test('one conflicting target blocks the whole proposed batch', t=>{
   const paths=[...pair('a'),...pair('b',{south:'hold'}),...pair('c',{},'page-without-feature')];
   const original=paths.map(read);
   const draft=sync(root,[],true);
-  assert.equal(draft.conflicts.length,2);
+  assert.equal(draft.conflicts.length,1);
+  assert.match(draft.conflicts[0], /page-without-feature/);
+  assert.deepEqual(draft.changes.map(row=>row.id), ['a','c']);
   assert.throws(()=>sync(root,[],false),/No files written/);
   assert.deepEqual(paths.map(read),original);
 });
@@ -59,4 +61,18 @@ test('divergent pitch membership stops synchronization before public edits', t=>
   assert.throws(()=>sync(root,[],false),/No files written/);
   assert.deepEqual(read(file),before);
   assert.deepEqual(read(pitch),other);
+});
+
+test('held cities never enter a sync even through other active clusters', t=>{
+  const {root, read, pair}=fixture(t);
+  const files=pair('partial',{north:'held'});
+  const draft=sync(root,[],true);
+  assert.deepEqual(draft.conflicts,[]);
+  assert.deepEqual(read(files[0])._map_scope.cluster_city_ids,['north']);
+  sync(root,[],false);
+  for(const file of files){
+    assert.deepEqual(read(file)._map_scope.cluster_city_ids,['south']);
+    assert.deepEqual(read(file)._map_scope._held,{north:'held'});
+  }
+  assert.equal(sync(root,[],true).changes.length,0);
 });

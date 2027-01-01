@@ -43,6 +43,23 @@ export function verifyPage(js, denied, parents, label) {
   }
   for (const partner of Object.values(get('PARTNERS'))) {
     const scope = partner._map_scope ?? {};
+    for (const row of partner.network_footprint || []) {
+      if (typeof row === 'string') check(row);
+      else { check(row.id); check(row.registry_key); }
+    }
+    for (const id of partner.end_state?.end_state_cities || []) check(id);
+    assert(!partner.end_state?._scrubbed_stale_end_state, label + ' contains retired city metadata');
+    const inspect = object => {
+      if (!object || typeof object !== 'object') return;
+      for (const [key, value] of Object.entries(object)) {
+        if (['cluster_id','from_city_id','to_city_id'].includes(key)) check(value);
+        if (key === '_operation_caveats') assert.fail(label + ' contains private operating notes');
+        if (denied.has('monaco') && typeof value === 'string')
+          assert(!/\bMonaco\b/i.test(value), label + ' advertises a held destination');
+        inspect(value);
+      }
+    };
+    inspect(partner.markets);
     assert(!('_held' in scope || '_uk_decompose' in scope), label + ' contains internal scope notes');
     for (const key of ['cluster_city_ids','registry_keys','cross_border_city_ids']) {
       for (const id of scope[key] || []) check(id);
@@ -66,6 +83,11 @@ export function verifyBoundaries(source, dist) {
     const denied = new Set(keys);
     for (const c of cityGroups) if (keys.has(c.cluster_id)) {
       for (const id of c.member_city_ids || []) denied.add(id);
+    }
+    if (keys.has('el-gouna-component')) {
+      const egypt = cityGroups.find(c => c.cluster_id === 'egypt');
+      assert(egypt?.member_city_ids?.includes('cairo-egypt'), 'Check the Egypt source before release');
+      for (const city of egypt.member_city_ids) if (city !== 'cairo-egypt') denied.add(city);
     }
     const slug = data.partner_id || name.slice(0,-5);
     assert(/^[a-z0-9_-]+$/.test(slug));

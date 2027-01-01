@@ -53,3 +53,36 @@ test('the built page check detects a route, point, economics or metadata reintro
     {ROUTE_ECONOMICS:{missing:{}}}
   ]) assert.throws(()=>check(change),/excluded|scope notes|orphan/);
 });
+
+test('partner descriptions, nested highlights and claims respect operator restrictions', () => {
+  const source = { _map_scope:{_held:{monaco:'unsupported',island:'hold'}},
+    network_footprint:[{id:'island',covered:true},{registry_key:'open',covered:true}],
+    end_state:{_scrubbed_stale_end_state:['island'],end_state_cities:['open','island']},
+    markets:[{id:'coast',hero:{subtitle:'Nice to Monaco'},
+      phases:[{n:2,label:'Monaco',featured_routes:[{to_label:'Monaco'}, {to_label:'Nice'}]}],
+      journeys_unlocked:[{to:'Monaco',today:'1 hour'}, {to:'Nice'}]}] };
+  const orig=structuredClone(source);
+  const pub=partnerBoundary(source,new Map()).clientPartner();
+  assert.deepEqual(pub.network_footprint,[{registry_key:'open',covered:true}]);
+  assert.deepEqual(pub.end_state,{end_state_cities:['open']});
+  assert.deepEqual(pub.markets[0].journeys_unlocked,[{to:'Nice'}]);
+  assert.deepEqual(pub.markets[0].phases[0].featured_routes,[{to_label:'Nice'}]);
+  assert.doesNotMatch(JSON.stringify(pub),/monaco|island/i);
+  assert.deepEqual(source,orig);
+});
+
+test('component hold separates registered places from presentable city detail', () => {
+  const source={_map_scope:{_held:{'el-gouna-component':'no proof'}},
+    network_footprint:['cairo-egypt','redsea-egypt'].map(id=>({id,covered:true})),
+    markets:[{id:'egypt',_operation_caveats:['private']} ]};
+  const byId=new Map([['egypt',{member_city_ids:['cairo-egypt','redsea-egypt','new-egypt']}]]);
+  const registry=partnerBoundary(source,byId,{display:false});
+  const page=partnerBoundary(source,byId);
+  assert(!registry.allows('new-egypt'));
+  assert(registry.allows('redsea-egypt'));
+  assert(!page.allows('redsea-egypt'));
+  assert(page.allows('cairo-egypt'));
+  assert(!page.allowsRoute({from:'a',to:'b'}, ()=>'cairo-egypt', ()=>'redsea-egypt'));
+  assert.deepEqual(page.clientPartner().network_footprint,[{id:'cairo-egypt',covered:true}]);
+  assert(!page.clientPartner().markets[0]._operation_caveats);
+});
