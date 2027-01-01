@@ -69,8 +69,8 @@ import { makeNetwork, planTrip } from './planner.mjs';
   function visibleStops() { return stops.filter(stopVisible); }
   function visibleLines() { return lines.filter(l => activeLines.has(l.id)); }
   function mapped(seg) {
-    return seg.water_checked === true && !seg.schematic && Array.isArray(seg.water_path)
-      && seg.water_path.length >= 2;
+    return seg.water_checked === true && !seg.schematic &&
+      (seg.water_parts?.length === 2 || seg.water_path?.length >= 2);
   }
   function typeBadge(t) {
     const x = t || 'trunk';
@@ -640,7 +640,7 @@ import { makeNetwork, planTrip } from './planner.mjs';
         requiredPhase = Math.max(requiredPhase, line.phase || 1, segment.phase || 1,
           nodesByKey[segment.from].phase || 1, nodesByKey[segment.to].phase || 1);
         // Paths stay separate even where a terminal or a segment is missing.
-        if (mapped(segment)) paths.push(segment.water_path);
+        if (mapped(segment)) paths.push(...(segment.water_parts || [segment.water_path]));
       }
       steps.push({
         kind: 'water', fromKey: leg.from, toKey: leg.to, fromLabel: nodesByKey[leg.from].label,
@@ -648,13 +648,16 @@ import { makeNetwork, planTrip } from './planner.mjs';
         lineColor: line.color, mins: leg.minutes, schematic: segments.some(s => !mapped(s)),
         speedConstrained: segments.some(s => s.speed_constrained),
         terminalReview: segments.some(s => s.terminal_review),
-        bridgeReview: segments.some(s => s.bridge_review),
+        gap: segments.some(s => s.water_parts),
+        revisedDistance: segments.some(s => s.distance_review),
+        bridgeReview: [...new Set(segments.map(s => s.bridge_review).filter(Boolean))].join(' · '),
       });
     }
     return {
       from: fromKey, to: toKey, fromLabel: nodesByKey[fromKey].label, toLabel: nodesByKey[toKey].label,
       steps, paths, requiredPhase, requiredPhaseLabel: phaseLabels[requiredPhase - 1],
       transfers: trip.transfers, transferTotal: trip.transferMinutes, totalNavier: trip.minutes,
+      timingPending: steps.some(s => s.terminalReview || s.gap || s.revisedDistance || s.schematic),
       waterTotal: trip.minutes - trip.transferMinutes, schematic: steps.some(s => s.schematic),
     };
   }
@@ -687,15 +690,14 @@ import { makeNetwork, planTrip } from './planner.mjs';
       return;
     }
     const drive = driveMin != null ? driveMin : driveMinutes(trip.from, trip.to);
-    // Always capture model minutes — drive times are also estimates; don't blank Navier in LOI.
-    const navierPart = '~' + Math.round(trip.totalNavier) + ' min Navier';
+    const navierPart = trip.timingPending ? 'Timing under review' : '~' + Math.round(trip.totalNavier) + ' min Navier';
     lastTripSnapshot = {
       tripFrom: trip.from,
       tripFromLabel: trip.fromLabel,
       tripTo: trip.to,
       tripToLabel: trip.toLabel,
-      tripNavierMin: String(Math.round(trip.totalNavier)),
-      tripDriveMin: drive != null ? String(Math.round(drive)) : '',
+      tripNavierMin: trip.timingPending ? '' : String(Math.round(trip.totalNavier)),
+      tripDriveMin: !trip.timingPending && drive != null ? String(Math.round(drive)) : '',
       tripTransfers: String(trip.transfers || 0),
       tripSummary:
         trip.fromLabel +
@@ -703,7 +705,7 @@ import { makeNetwork, planTrip } from './planner.mjs';
         trip.toLabel +
         ' · ' +
         navierPart +
-        (drive != null ? ' vs ~' + Math.round(drive) + ' min drive' : '') +
+        (!trip.timingPending && drive != null ? ' vs ~' + Math.round(drive) + ' min drive' : '') +
         (trip.transfers ? ' · ' + trip.transfers + ' transfer(s)' : ' · direct'),
     };
   }
@@ -779,8 +781,7 @@ import { makeNetwork, planTrip } from './planner.mjs';
       if (clr) clr.hidden = false;
       return;
     }
-    // Drive times are also estimates — always show Navier model minutes so sales can compare.
-    const save = driveMin != null ? driveMin - trip.totalNavier : null;
+    const save = !trip.timingPending && driveMin != null ? driveMin - trip.totalNavier : null;
     const saveHtml =
       save != null && save > 0
         ? `<div class="trip-save">Save ~${Math.round(save)} min vs driving this trip</div>`
@@ -811,11 +812,11 @@ import { makeNetwork, planTrip } from './planner.mjs';
           <div><strong>${s.fromLabel} → ${s.toLabel}</strong>
             <div style="margin-top:3px;font-size:12px;color:var(--text-2)"><span class="line-dot" style="background:${s.lineColor}"></span>${s.lineName}${s.schematic ? ' · Part or all of this leg is unmapped' : ''}</div>
           </div>
-          <span class="mins">~${Math.round(s.mins)} min</span>
+          <span class="mins">${trip.timingPending ? 'Pending' : '~' + Math.round(s.mins) + ' min'}</span>
         </div>`;
       })
       .join('');
-    const navierTotal = `<div class="v">~${Math.round(trip.totalNavier)} min</div>
+    const navierTotal = trip.timingPending ? '<div class="hint">Timing under review</div>' : `<div class="v">~${Math.round(trip.totalNavier)} min</div>
           <div class="hint">Water ~${Math.round(trip.waterTotal)} min${trip.transferTotal ? ` + transfer ~${trip.transferTotal} min` : ''}</div>`;
     res.hidden = false;
     res.innerHTML = `
@@ -823,7 +824,8 @@ import { makeNetwork, planTrip } from './planner.mjs';
       <p class="trip-sub">${xferNote}</p>
       ${phaseNote}
       ${trip.steps.some(s => s.terminalReview) ? '<p class="trip-phase-note">Indicative pier · boarding location unconfirmed</p>' : ''}
-      ${trip.steps.some(s => s.bridgeReview) ? '<p class="trip-phase-note">West Crescent bridge · clearance unverified. Times reflect the original service model.</p>' : ''}
+      ${[...new Set(trip.steps.map(s => s.bridgeReview).filter(Boolean))].map(note => '<p class="trip-phase-note">' + note + '</p>').join('')}
+      ${trip.steps.some(s => s.revisedDistance && !s.gap) ? '<p class="trip-phase-note">A mapped leg differs from the planned distance by more than 25%.</p>' : ''}
       ${trip.schematic ? '<p class="trip-phase-note">Schematic itinerary. Only checked sections appear on the map.</p>' : ''}
       <div class="trip-compare">
         <div class="trip-stat">
@@ -877,10 +879,10 @@ import { makeNetwork, planTrip } from './planner.mjs';
           trip.requiredPhase > 1 && trip.requiredPhaseLabel
             ? ` · ${trip.requiredPhaseLabel}`
             : '';
-        const timeBit = `~${Math.round(trip.totalNavier)} min on Navier`;
+        const timeBit = trip.timingPending ? 'Timing under review' : `~${Math.round(trip.totalNavier)} min on Navier`;
         detail.innerHTML = `<strong>Your ride</strong>
           <div style="margin-top:6px">${trip.fromLabel} → ${trip.toLabel} · ${timeBit}${
-            drive != null ? ` vs ~${drive} min drive` : ''
+            !trip.timingPending && drive != null ? ` vs ~${drive} min drive` : ''
           }${phaseBit}${trip.schematic ? ' · Schematic itinerary' : ''}</div>`;
       }
       // Prefill LOI office + calc from this trip
@@ -890,7 +892,11 @@ import { makeNetwork, planTrip } from './planner.mjs';
       if (lineStep && document.getElementById('f-line')) {
         document.getElementById('f-line').value = lineStep.lineId || '';
       }
-      applyTripToCalculator(trip, drive);
+      if (!trip.timingPending) applyTripToCalculator(trip, drive);
+      else {
+        const hint = document.getElementById('calc-trip-hint');
+        if (hint) { hint.hidden = false; hint.textContent = 'Timing under review. The calculator retains its prior inputs.'; }
+      }
       showStickyCta();
       return;
     }
@@ -1005,7 +1011,7 @@ import { makeNetwork, planTrip } from './planner.mjs';
     }
     if (service.lines.some(line => line.segments.some(s => s.bridge_review))) {
       const note = document.createElement('span');
-      note.textContent = 'West Crescent bridge · clearance unverified';
+      note.textContent = 'Bridge clearance unverified. Select a line for details.';
       legend.appendChild(note);
     }
     const gaps = service.lines.flatMap(l => l.segments).filter(s => s.schematic).length;
@@ -1545,7 +1551,7 @@ import { makeNetwork, planTrip } from './planner.mjs';
 
     const allCoords = visibleStops().map(s => [s.lng, s.lat]);
     visibleLines().forEach((line) => {
-      const parts = line.segments.filter(s => segmentVisible(s) && mapped(s)).map(s => s.water_path);
+      const parts = line.segments.filter(s => segmentVisible(s) && mapped(s)).flatMap(s => s.water_parts || [s.water_path]);
       if (!parts.length) return;
       const geom = parts.length === 1
         ? { type: 'LineString', coordinates: parts[0] }
@@ -1770,13 +1776,13 @@ import { makeNetwork, planTrip } from './planner.mjs';
             ? `<span>${s.drive_min[0]}–${s.drive_min[1]} min driving</span>`
             : '';
         return `<div style="margin-top:10px"><strong>${a} → ${b}</strong>
-        <div class="time-chip"><span><em>${waterMinLabel(s)} modelled${mapped(s) ? (s.mapped_nm ? ' · ' + s.mapped_nm + ' nm mapped' : '') : ' · Schematic only'}</em></span>${drive}</div>${s.terminal_review ? '<p class="trip-phase-note">Indicative pier · boarding location unconfirmed</p>' : ''}${s.bridge_review ? '<p class="trip-phase-note">West Crescent bridge · clearance unverified</p>' : ''}</div>`;
+        <div class="time-chip"><span><em>${s.terminal_review || s.water_parts || s.distance_review || !mapped(s) ? 'Timing under review' : waterMinLabel(s) + ' modelled'}${mapped(s) ? (s.mapped_nm && !s.water_parts ? ' · ' + s.mapped_nm + ' nm mapped' : '') : ' · Schematic only'}</em></span>${drive}</div>${s.terminal_review ? '<p class="trip-phase-note">Indicative pier · boarding location unconfirmed</p>' : ''}${s.bridge_review ? '<p class="trip-phase-note">' + s.bridge_review + '</p>' : ''}</div>`;
       })
       .join('');
     const trigger = (DATA.locked_numbers && DATA.locked_numbers.launch_trigger_committed_seats) ||
       (DATA.locked_numbers && DATA.locked_numbers.corridor_launch_trigger_committed_seats) || [60, 80];
     const tLabel = Array.isArray(trigger) ? `${trigger[0]}–${trigger[1]}` : String(trigger);
-    const calcBtn = MAP_ONLY
+    const calcBtn = MAP_ONLY || !line.calculator_preset
       ? ''
       : `<div style="margin-top:14px"><button type="button" class="btn btn-primary btn-sm" id="use-line-preset">Use this line in the calculator</button></div>`;
     document.getElementById('map-detail').innerHTML = `<strong>${line.name}</strong>
@@ -1803,7 +1809,7 @@ import { makeNetwork, planTrip } from './planner.mjs';
       const bounds = new maplibregl.LngLatBounds();
       for (const key of activeLines.get(id).stops) bounds.extend([nodesByKey[key].lng, nodesByKey[key].lat]);
       for (const seg of line.segments.filter(segmentVisible)) {
-        if (mapped(seg)) for (const point of seg.water_path) bounds.extend(point);
+        if (mapped(seg)) for (const part of seg.water_parts || [seg.water_path]) for (const point of part) bounds.extend(point);
       }
       if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 60, duration: 700, maxZoom: 12.5 });
     }
@@ -1823,6 +1829,7 @@ import { makeNetwork, planTrip } from './planner.mjs';
       : `<button type="button" class="btn btn-primary btn-sm" id="use-stop">Use as my office terminal</button>`;
     document.getElementById('map-detail').innerHTML = `<strong>${n.label}</strong>${n.tag ? ` <span class="tag-pill">${n.tag}</span>` : ''}
       <div style="margin-top:6px">${servesText(n)}</div>
+      ${n.terminal_review ? '<p class="trip-phase-note">Indicative pier · boarding location unconfirmed</p>' : ''}
       ${hubChip}
       <div style="margin-top:8px;color:var(--text-2);font-size:12px">Lines: ${touchNames || '—'}</div>
       <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
@@ -1833,7 +1840,7 @@ import { makeNetwork, planTrip } from './planner.mjs';
     document.getElementById('use-stop')?.addEventListener('click', () => {
       const fs = document.getElementById('f-stop');
       if (fs) fs.value = key;
-      const line = lines.find((l) => (l.stops || []).includes(key));
+      const line = visibleLines().find((l) => (l.stops || []).includes(key));
       if (line) {
         const fl = document.getElementById('f-line');
         if (fl) fl.value = line.id;
@@ -1958,6 +1965,8 @@ import { makeNetwork, planTrip } from './planner.mjs';
     const line = fd.get('line');
     const c = window.__HUB_CALC__ || {};
     const trip = lastTripSnapshot || {};
+    const pending=activeTrip?.path?.timingPending || nodesByKey[stop]?.terminal_review ||
+      lines.find(l=>l.id===line)?.segments.some(s=>s.terminal_review||s.distance_review||s.water_parts||s.schematic);
     return {
       name: fd.get('name'),
       company: fd.get('company'),
@@ -1971,9 +1980,9 @@ import { makeNetwork, planTrip } from './planner.mjs';
       cc: fd.get('cc') || '',
       flavor: fd.get('flavor') || flavor || 'A',
       flavorLabel: flavorLabel(fd.get('flavor') || flavor || 'A'),
-      netIncremental: money(c.net_incremental || 0),
-      perRider: money(c.per_rider || c.net_employer_cost_per_rider || 0),
-      seats: c.S != null ? String(c.S) : '',
+      netIncremental: pending ? '' : money(c.net_incremental || 0),
+      perRider: pending ? '' : money(c.per_rider || c.net_employer_cost_per_rider || 0),
+      seats: !pending && c.S != null ? String(c.S) : '',
       // Find-my-ride context (empty if user never ran a trip)
       tripFrom: trip.tripFrom || '',
       tripFromLabel: trip.tripFromLabel || '',
@@ -2013,7 +2022,7 @@ Preferred line: ${payload.lineLabel}
 Estimated interested employees: ${payload.employees}
 Path: ${payload.flavorLabel}
 ${tripBlock}
-Planning estimate (not a quote): net incremental ~${payload.netIncremental}/mo (~${payload.perRider}/rider) at ${payload.seats || '—'} seats.
+${payload.netIncremental ? `Planning estimate (not a quote): net incremental ~${payload.netIncremental}/mo (~${payload.perRider}/rider) at ${payload.seats || '—'} seats.` : 'Planning estimate pending route review.'}
 
 Please follow up to discuss next steps.`
     );

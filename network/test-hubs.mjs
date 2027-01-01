@@ -19,7 +19,7 @@ function fixture(t) {
   writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
   symlinkSync(join(root, 'employer-hub'), join(dir, 'employer-hub'), 'dir');
   for (const sub of ['network', 'scripts']) mkdirSync(join(dir, sub));
-  for (const file of ['network/dubai-barriers.json', 'network/refined.json', 'network/uae-approaches.json', 'network/attach.mjs', 'network/planner.mjs', 'scripts/build-employer-hubs.mjs',
+  for (const file of ['network/dubai-barriers.json', 'network/dubai_recovery.json', 'network/service_recovery.json', 'network/service_structures.json', 'network/refined.json', 'network/uae-approaches.json', 'network/attach.mjs', 'network/planner.mjs', 'scripts/build-employer-hubs.mjs',
     'scripts/carto-basemap.mjs', 'scripts/validate_hub_page_consistency.py']) {
     copyFileSync(join(root, file), join(dir, file));
   }
@@ -104,7 +104,7 @@ async function exercise(folder, hub) {
         const geom = source?.data.geometry;
         const parts = !geom ? [] : geom.type === 'LineString' ? [geom.coordinates] : geom.coordinates;
         const model = service.lines.find(l => l.id === line.id);
-        assert.deepEqual(parts, (model?.segments ?? []).filter(s => !s.schematic).map(s => s.water_path));
+        assert.deepEqual(parts, (model?.segments ?? []).filter(s => !s.schematic).flatMap(s => s.water_parts || [s.water_path]));
         if (source) assert.equal(source.tolerance, 0);
         checks++;
       }
@@ -122,11 +122,15 @@ async function exercise(folder, hub) {
           continue;
         }
         const used = trip.legs.flatMap(l => l.segmentIds.map(id => segments.get(id)));
-        const checked = used.filter(s => !s.schematic).map(s => s.water_path);
+        const checked = used.filter(s => !s.schematic).flatMap(s => s.water_parts || [s.water_path]);
         assert.deepEqual(overlay?.coordinates ?? [], checked);
         if (overlay) assert.equal(overlay.type, 'MultiLineString');
         assert.equal(el['trip-result'].innerHTML.includes('Schematic itinerary'), trip.schematic);
         assert.ok(!el['trip-result'].innerHTML.includes('Use destination in LOI'));
+        if (used.some(s=>s.terminal_review||s.water_parts||s.distance_review||s.schematic)) {
+          assert.match(el['trip-result'].innerHTML,/Timing under review/);
+          assert.doesNotMatch(el['trip-result'].innerHTML,/Save ~|Water ~|min vs driving/);
+        }
       }
     }
   }
@@ -173,6 +177,8 @@ test('City-only bundles and real emitted layers use the same checked paths in ev
     }
     for (const line of hub.lines) {
       assert.ok(!line.water_path);
+      if(line.segments.some(s=>s.schematic||s.water_parts||s.distance_review||s.terminal_review))
+        assert.equal(line.calculator_preset,undefined,line.id);
       for (const s of line.segments) {
         assert.ok(!s.routing);
         assert.equal(s.water_checked, !s.schematic);

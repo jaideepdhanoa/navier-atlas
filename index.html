@@ -1472,6 +1472,8 @@ const PRIO_GLOW_R = ['interpolate',['linear'],['zoom'],
 (function(){
   const set=(id,n)=>{ const e=document.getElementById(id); if(e) e.textContent=(n||0).toLocaleString(); };
   set('stat-cities', CITY_IDS.size);
+  const label=document.getElementById('stat-cities')?.nextElementSibling;
+  if (label && CITY_IDS.size===1) label.textContent='City';
   set('stat-areas',(FEATURES_BY_TYPE.locale||[]).length);
   set('stat-bps',(FEATURES_BY_TYPE.poi||[]).length);
   set('stat-routes',(ROUTES||[]).length);
@@ -1490,7 +1492,29 @@ function withCartoKey(url) {
 
 const map = window.map = new maplibregl.Map({
   container:'map',
-  style:{
+  // Never request unkeyed raster tiles. Use the same vector land/water
+  // source as the public explorer when the legacy key isn't configured.
+  style:!window.CARTO_BASEMAP_KEY ? {
+    version:8,
+    glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+    sources:{planet:{type:'vector',url:'https://tiles.openfreemap.org/planet',
+      attribution:'© OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors'}},
+    layers:[
+      {id:'bg',type:'background',paint:{'background-color':'#202a32'}},
+      {id:'parks',type:'fill',source:'planet','source-layer':'park',minzoom:6,paint:{'fill-color':'#1b322f','fill-opacity':.58}},
+      {id:'roads',type:'line',source:'planet','source-layer':'transportation',minzoom:7,
+        paint:{'line-color':'#374651','line-width':['interpolate',['linear'],['zoom'],6,.25,15,1.8],'line-opacity':.55}},
+      {id:'water-tint',type:'fill',source:'planet','source-layer':'water',paint:{'fill-color':'#0b3b53'}},
+      {id:'water-edge',type:'line',source:'planet','source-layer':'water',
+        paint:{'line-color':'#3b6171','line-width':['interpolate',['linear'],['zoom'],1,.3,10,1.1],'line-opacity':.8}},
+      {id:'borders',type:'line',source:'planet','source-layer':'boundary',filter:['==','admin_level',2],
+        paint:{'line-color':'#607583','line-opacity':.44,'line-width':.8}},
+      {id:'settlements',type:'symbol',source:'planet','source-layer':'place',minzoom:4,
+        filter:['in','class','country','city','town','suburb'],
+        layout:{'text-field':['coalesce',['get','name:en'],['get','name']],'text-font':['Noto Sans Regular'],'text-size':11},
+        paint:{'text-color':'#8da2ae','text-halo-color':'#202a32','text-halo-width':1.2,'text-opacity':.78}}
+    ]
+  } : {
     version:8,
     glyphs:'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
     sources:{ 'carto-dark':{ type:'raster', tiles:[
@@ -1936,7 +1960,8 @@ function _routeTooltipHtml(p) {
   if (purpose) chips.push(`<span style="color:${color};text-transform:capitalize;font-weight:600;">● ${escapeHtml(purpose)}</span>`);
   return `<div style="font:500 12px Inter; color:#e8ecf1; padding:2px 2px;">
     <div style="font-weight:600; margin-bottom:4px;">${escapeHtml(label)}</div>
-    ${p.bridge_review ? '<div>West Crescent bridge · clearance unverified</div>' : ''}
+    ${p.terminal_review ? '<div>Indicative pier · boarding location unconfirmed</div>' : ''}
+    ${p.bridge_review ? '<div>'+escapeHtml(p.bridge_review)+'</div>' : ''}
     <div style="display:flex; gap:10px; font-size:11px; color:#aab3c0;">
       <span style="color:${color}; font-weight:600;">${escapeHtml(plat)}</span>
       <span>${dist}</span>
@@ -2355,7 +2380,8 @@ function showRouteDetail(p){
     <h2 style="font-size:18px;">${escapeHtml(a)} <span style="color:var(--text-2)">→</span> ${escapeHtml(b)}</h2>
     <div class="subtitle">${isQ?'≤700 nm hybrid':'≤70 nm electric'} · ${dist} · ${time} @ ${kts} kts</div>
     ${p.modelled_water ? '<div class="subtitle">Modelled water path · planning only</div>' : ''}
-    ${p.bridge_review ? '<div class="subtitle">West Crescent bridge · clearance unverified</div>' : ''}
+    ${p.terminal_review ? '<div>Indicative pier · boarding location unconfirmed</div>' : ''}
+    ${p.bridge_review ? '<div class="subtitle">'+escapeHtml(p.bridge_review)+'</div>' : ''}
     <button class="ring-toggle" id="route-clear">Clear selection</button>
   </div>`;
   const scope = _scopeLabel(p.trip_scope);   // Gold #46 trip_scope (intra-city / domestic / cross-border)
@@ -3603,7 +3629,9 @@ function _renderChapter(){
   // On a hub market deep-dive, lead with a "← all markets" return to the index.
   const back = _CARO.hub ? `<button class="pcaro-back" id="hub-back">← All ${escapeHtml(_CARO.hub.display||'')} markets</button>` : '';
   const corrNote = _CARO.partner.corridors_note ? `<div class="pcaro-sub" style="padding:10px 28px 0">${escapeHtml(_CARO.partner.corridors_note)}</div>` : '';
-  panel.innerHTML=back+corrNote+_chapterStepperHtml()+_chapterHtml(ch,_CARO.partner)+_chapterFooterHtml();
+  const locationsOnly = !ROUTES.length && FEATURES_BY_TYPE.city?.some(f=>f.properties.representative_poi);
+  const pending = locationsOnly ? '<p class="pcaro-sub" style="padding:10px 28px 0">Locations only. City labels use the recorded waterfront points. Proposed routes, times and fares are under review.</p>' : '';
+  panel.innerHTML=back+pending+corrNote+_chapterStepperHtml()+_chapterHtml(ch,_CARO.partner)+_chapterFooterHtml();
   panel.scrollTop=0; _CARO._rendered=true;   // each chapter starts at top (progressive disclosure)
   const hb=panel.querySelector('#hub-back'); if (hb) hb.addEventListener('click',()=>_backToHub());
   const prev=panel.querySelector('#chap-prev'), next=panel.querySelector('#chap-next');
@@ -3686,8 +3714,19 @@ function _fitRoutes(feats, pad){
 }
 function _fitCities(cities, pad){
   let b=null;
-  for (const id of (cities||[])){ const n=NODE_INDEX[id]; if(!n) continue; const [x,y]=n.coords;
+  const selectedIds=new Set(cities||[]);
+  const areas=new Set((FEATURES_BY_TYPE.city||[]).filter(f=>f.properties.representative_poi&&selectedIds.has(f.properties.id)).map(f=>f.properties.id));
+  const waterfronts=areas.size?(FEATURES_BY_TYPE.poi||[]).filter(f=>areas.has(f.properties.parent_city_id)).map(f=>f.properties.id):[];
+  for (const id of [...(cities||[]),...waterfronts]){ const n=NODE_INDEX[id]; if(!n) continue; const [x,y]=n.coords;
     b = b ? {minX:Math.min(b.minX,x),minY:Math.min(b.minY,y),maxX:Math.max(b.maxX,x),maxY:Math.max(b.maxY,y)} : {minX:x,minY:y,maxX:x,maxY:y}; }
+  // A locked, locations-only page has no route extents. Keep every
+  // recorded point within the visible map above the mobile sheet.
+  if(areas.size){
+    const h=window.innerHeight;
+    pad=window.matchMedia('(max-width:720px)').matches
+      ? {top:Math.min(135,h*.30),bottom:h*.5+Math.min(66,h*.09),left:38,right:38}
+      : {top:142,bottom:102,left:90,right:80};
+  }
   if (b) map.fitBounds([[b.minX,b.minY],[b.maxX,b.maxY]], {padding:pad||120, maxZoom:9, duration:1100, essential:true});
 }
 function _fitUnionCities(partner){

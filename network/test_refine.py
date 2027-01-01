@@ -16,6 +16,8 @@ class ServiceShorelineTests(unittest.TestCase):
     def test_reviewed_service_geometry_and_approaches(self):
         published = json.loads(refine.FILE.with_name('water.json').read_text())
         data = json.loads(refine.FILE.read_text())
+        structures = json.loads(refine.FILE.with_name('service_structures.json').read_text())
+        reviewed = {key: row for group in structures['groups'].values() for key,row in group['input'].items()}
         checked = refine.replacements()
         self.assertEqual(len(checked), 27)
         changed = 0
@@ -26,7 +28,7 @@ class ServiceShorelineTests(unittest.TestCase):
             for key, source in group['input'].items():
                 with self.subTest(hub=hub, key=key):
                     row = checked[key]
-                    self.assertEqual(row, published[key])
+                    self.assertEqual(row, reviewed.get(key,published[key]))
                     old, new = map(sh.LineString, (source['path'], row['path']))
                     self.assertTrue(coast.intersects(old))
                     self.assertTrue(solid.disjoint(new))

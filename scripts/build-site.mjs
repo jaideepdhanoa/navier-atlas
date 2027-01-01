@@ -23,6 +23,7 @@
 import fs from 'node:fs';
 import { buildExplorer } from '../network/build.mjs';
 import { scopeRoutes } from '../network/screen.mjs';
+import { withMarketAnchors } from '../network/market-anchors.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -58,7 +59,7 @@ function loadData() {
     if (name === 'ROUTES') blob = normalizeRouteBlob(blob);
     data[name] = blob;
   }
-  const STRIP_POI_PROPS = ['linked_locale', 'linked_subcluster', 'validation_log', 'source_chain', 'operator', 'notes'];
+  const STRIP_POI_PROPS = ['_yango_handoff_bp_id', '_yango_coverage_seal', '_yango_cluster', 'linked_locale', 'linked_subcluster', 'validation_log', 'source_chain', 'operator', 'notes'];
   const isPitchTrapPoi = (f) => {
     const p = f?.properties;
     if (!p) return false;
@@ -532,7 +533,7 @@ for (const slug of Object.keys(data.PARTNERS)) {
     emitPage(slug, '', scopeForPartner(data, slug, { keepCities: anchors, pageKind: 'hub-index', expandRegion: false, inheritClusters: true }), null, false, partnerMeta(partner));
     for (const m of partner.markets) {
       const mCities = [...hubRolloutCities(partner, clusterById, { pageKind: 'market', market: m })];
-      const scoped = scopeForPartner(data, slug, { keepCities: mCities, pageKind: 'market', market: m, expandRegion: false, routesWithin: true, inheritClusters: true });
+      const scoped = scopeForPartner(withMarketAnchors(data, slug, m, mCities), slug, { keepCities: mCities, pageKind: 'market', market: m, expandRegion: false, routesWithin: true, inheritClusters: true });
       emitPage(slug, m.slug, scoped, m.slug, true, partnerMeta(partner, m));
       // Per-city share pages under each market (e.g. /grab/penang/city/langkawi-malaysia).
       if (!scoped.error) {

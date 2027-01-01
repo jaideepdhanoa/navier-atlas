@@ -89,10 +89,12 @@ export function makeNetwork(hub, {
         throw new Error(`Invalid service segment or missing duration: ${id}`);
       }
       const path = seg.water_path ?? [];
-      const schematic = !!seg.schematic || !Array.isArray(path) || path.length < 2
-        || !path.every(isPosition) || (seg.water_checked !== true && seg.routing?.land_qa?.qa_pass === false);
-      segments.push({ id, from, to, water_min, water_path: path, schematic, bridge_review: seg.bridge_review, terminal_review: seg.terminal_review,
-        distance_nm: seg.distance_nm, mapped_nm: seg.mapped_nm, phase: seg.phase ?? line.phase ?? 1 });
+      const parts=seg.water_parts;
+      const valid=p=>Array.isArray(p)&&p.length>=2&&p.every(isPosition);
+      const split=parts?.length===2&&parts.every(valid)&&isPosition(seg.gap_pin)&&!path.length&&!!seg.bridge_review;
+      const schematic = !!seg.schematic || (parts ? !split : !valid(path)) || (seg.water_checked !== true && seg.routing?.land_qa?.qa_pass === false);
+      segments.push({ id, from, to, water_min, water_path: path, water_parts: split?parts:undefined, gap_pin: split?seg.gap_pin:undefined, schematic, bridge_review: seg.bridge_review, terminal_review: seg.terminal_review,
+        distance_review: seg.distance_review, distance_nm: seg.distance_nm, mapped_nm: seg.mapped_nm, phase: seg.phase ?? line.phase ?? 1 });
       served.add(from);
       served.add(to);
     }
@@ -109,11 +111,12 @@ export function makeNetwork(hub, {
     plannerEnabled: config.enabled !== false };
 }
 
-function adjacency(network) {
+function adjacency(network, continuousOnly=false) {
   const nodes = new Map(network.stops.map(stop => [stop.key, { hub: stop.hub, edges: [] }]));
   if (network.plannerEnabled === false) return nodes;
   for (const line of network.lines) {
     for (const segment of line.segments) {
+      if(continuousOnly && (segment.schematic||segment.water_parts))continue;
       const { from, to } = segment;
       nodes.get(from).edges.push({ to, lineId: line.id, segment });
       nodes.get(to).edges.push({ to: from, lineId: line.id, segment });
@@ -180,8 +183,8 @@ export function planTrip(network, from, to) {
 }
 
 /** Count unordered pairs by the fastest allowed itinerary, preferring fewer changes on ties. */
-export function coverage(network) {
-  const nodes = adjacency(network), keys = [...nodes.keys()];
+export function coverage(network,{continuousOnly=false}={}) {
+  const nodes = adjacency(network,continuousOnly), keys = [...nodes.keys()];
   const counts = { connected: 0, total: keys.length * (keys.length - 1) / 2, direct: 0, one: 0, two: 0 };
   for (let i = 0; i < keys.length - 1; i++) {
     const results = search(network, nodes, keys[i]);

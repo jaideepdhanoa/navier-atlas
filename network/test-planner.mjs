@@ -147,3 +147,19 @@ test('Every terminal pair at every configured phase matches an independent solve
   }
   t.diagnostic(`${hubs.length} hub files, ${pairs} pair and phase checks`);
 });
+
+test('Bridge gaps stay out of continuous service coverage across all designs',async()=>{
+  const {checkedHub}=await import('./attach.mjs');
+  for(const [design,total,continuous] of [['current',29,26],['transfer',41,28],['through',45,28]]){
+    const net=makeNetwork(checkedHub(dubai),{design});
+    assert.equal(coverage(net).connected,total);
+    assert.equal(coverage(net,{continuousOnly:true}).connected,continuous);
+    const split=net.lines.flatMap(l=>l.segments).filter(s=>s.water_parts);
+    assert.equal(split.length,2);
+    for(const s of split){
+      assert.deepEqual(s.water_path,[]);
+      assert.equal(s.water_parts.length,2);
+      assert.match(s.bridge_review,/Floating Bridge/);
+    }
+  }
+});

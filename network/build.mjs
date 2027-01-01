@@ -37,11 +37,11 @@ function hubService(hub){
     network:pick(h.network||{},'show_seasonal_default'),
     stops:h.stops.map(s=>pick(s,'key label lng lat role phase phase_max hub_rank seasonal cluster approach_m corrected pier_offset_m terminal_review exec_only')),
     lines:h.lines.map(l=>({...pick(l,'id name type color stops phase phase_max seasonal cluster exec_only'),
-      segments:l.segments.map(s=>({...pick(s,'id from to water_min mapped_nm terminal_review bridge_review water_path schematic phase phase_max seasonal exec_only'),
+      segments:l.segments.map(s=>({...pick(s,'id from to water_min mapped_nm distance_review terminal_review bridge_review water_path water_parts gap_pin schematic phase phase_max seasonal exec_only'),
         review:s.schematic?(evidence[s.id]?.reason==='No connected channel'?'No continuous water path found':'Terminal location needs review'):undefined}))}))};
   for(const l of service.lines){
     if(!/^#[0-9a-f]{6}$/i.test(l.color))l.color='#80d7c0';
-    for(const s of l.segments)if(!s.schematic&&s.water_path.length<2)throw Error('Unchecked '+s.id);
+    for(const s of l.segments)if(!s.schematic&&s.water_path.length<2&&s.water_parts?.length!==2)throw Error('Unchecked '+s.id);
   }
   return service;
 }
@@ -112,7 +112,9 @@ export function buildExplorer(out=path.join(base,'_dist')){
     const econ=money.get(p.id);
     const route={id:p.id,from:from||'Origin',to:to||'Destination',a,b,scope:p.trip_scope==='cross_border'?'international':a===b?'local':'regional',
       distance:r.mapped??(Number.isFinite(p.distance_nm)?p.distance_nm:null),remodelled:!!r.mapped||undefined,weight:p.traffic_weight||0,
-      review:r.review,bridge_review:r.bridge_review,
+      review:r.review,bridge_review:r.bridge_review,terminal_review:r.terminal_review,
+      // IDs are public stop references only. Never send held line coordinates.
+      endpoints:!r.path?[p.from,p.to].filter(id=>reg.cityByNode[id]&&!excludedIds.has(id)):undefined,
       coastal_review:r.dubai||undefined,
       path:r.path&&a&&b?r.path:undefined,approach:r.trimmed||undefined,
       status:p.aspirational?'Concept':!a||!b?'Endpoint review':r.mapped?'Modelled water path':r.path?'Coastline screened':'Path review'};

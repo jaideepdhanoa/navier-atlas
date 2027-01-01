@@ -5,7 +5,7 @@ import {join,resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {checked,inventory,excludedIds} from './screen.mjs';
-import {validPath} from './attach.mjs';
+import {validPath,bridgeNotice,bridgeReviews} from './attach.mjs';
 
 const root=resolve(process.argv[2]||'_dist');
 const txt=file=>read(join(root,file),'utf8');
@@ -28,6 +28,8 @@ function checkCandidate(route) {
   assert.deepEqual(route.path,expected,route.id);
   if(record.mapped)assert(!('fare' in route)&&route.distance===record.mapped,route.id);
   assert.equal(route.bridge_review,record.bridge_review,route.id);
+  assert.equal(route.terminal_review,record.terminal_review,route.id);
+  if(route.endpoints)assert(!route.path&&route.endpoints.every(k=>[p.from,p.to].includes(k)&&!excludedIds.has(k)),route.id);
   if(record.dubai&&route.path)assert(route.a==='dubai-uae'&&route.b===route.a,route.id);
   allRoutes.add(route.id);
   if(route.path)mapped.add(route.id);
@@ -37,6 +39,8 @@ function checkHub(hub,canonical=false){
   const digest=createHash('sha256').update(read(file)).digest('hex');
   for(const l of hub.lines){
     assert(!l.water_path?.length,l.id);
+    if(l.segments.some(s=>s.schematic||s.water_parts||s.distance_review||s.terminal_review))
+      assert.equal(l.calculator_preset,undefined,l.id);
     for(const [index,s] of l.segments.entries()){
       const k=hub.id+'/'+l.id+'/'+index,record=water[k];
       if(canonical){
@@ -46,10 +50,13 @@ function checkHub(hub,canonical=false){
       }
       const pass=record?.status==='pass'&&record.hub_sha256===digest&&validPath(record);
       assert.equal(!!s.schematic,!pass,k);
-      assert.deepEqual(s.water_path,pass?record.path:[],k);
+      const gap=pass&&bridgeReviews[k]?.floating?bridgeReviews[k]:null;
+      assert.deepEqual(s.water_path,pass&&!gap?record.path:[],k);
+      assert.deepEqual(s.water_parts,gap?.parts,k);
+      assert.deepEqual(s.gap_pin,gap?.pin,k);
       if(pass)assert.equal(s.terminal_review,record.terminal_review,k);
       if(pass&&hub.id==='dubai'){
-        assert.equal(s.bridge_review,record.bridge_review,k);
+        assert.equal(s.bridge_review,record.bridge_review||bridgeNotice(k),k);
         assert(record.shore_clearance_m>=28 && record.zoom===14,k);
       }
       if(canonical&&pass)paths++;
@@ -75,7 +82,7 @@ for(const city of places.cities){
   if(city.id==='dubai-uae'){
     const audited=d.routes.filter(r=>r.coastal_review);
     assert.equal(audited.length,53);
-    assert.equal(audited.filter(r=>r.path).length,13);
+    assert.equal(audited.filter(r=>r.path).length,16);
     for(const route of audited)assert(route.scope==='local'&&(route.path||route.review),route.id);
   }
   for(const route of d.routes)checkCandidate(route);
@@ -91,6 +98,22 @@ for(const file of ['app.mjs','chart.mjs','registry.mjs','planner.mjs','explorer.
 }
 if(!process.argv.includes('--explorer-only')){
   assert(existsSync(join(root,'middleware.js')),'missing access middleware');
+  for(const [market,ids] of [['ghana',['accra-tema-ghana']],['angola',['luanda-angola','lobito-benguela-angola']]]){
+    const dir='yango/'+market, page=txt(dir+'/index.html'), payload=txt(dir+'/atlas-data.js');
+    assert(page.includes('window.__PARTNER_BUILD__="yango"')&&page.includes('window.__PARTNER_MARKET__="'+market+'"'),dir);
+    const extract=k=>JSON.parse(payload.split('window.'+k+'=')[1].split(';\n')[0]);
+    const features=extract('FEATURES_BY_TYPE'), briefs=extract('CITY_BRIEFS');
+    assert.deepEqual(Object.keys(extract('PARTNERS')),['yango']);
+    assert.deepEqual(features.city.map(f=>f.properties.id),ids);
+    assert.equal(features.poi.length,market==='angola'?6:4);
+    assert(features.poi.every(f=>ids.includes(f.properties.parent_city_id)&&!Object.keys(f.properties).some(k=>k.startsWith('_yango_'))));
+    assert.deepEqual(extract('ROUTES'),[]);
+    assert.deepEqual(extract('ROUTE_ECONOMICS'),{});
+    for(const id of ids){
+      assert(briefs[id]&&Object.keys(briefs[id].partner_overlays||{}).every(k=>k==='yango'));
+      assert(txt(dir+'/city/'+id+'/index.html').includes('/'+dir+'/atlas-data.js'));
+    }
+  }
   for(const file of readdirSync(root,{recursive:true})){
     if(/(^|\/)hub-data\.js$/.test(file)){
       const m=txt(file).match(/window\.EMPLOYER_HUB_DATA\s*=\s*(\{.*\});/);
@@ -107,6 +130,7 @@ if(!process.argv.includes('--explorer-only')){
         assert(rec?.path&&(!rec.mapped||(rec.dubai||rec.detour)&&route.properties.modelled_water&&rec.mapped===route.properties.distance_nm)&&!route.properties.geometry_smooth,file+' '+id);
         assert.deepEqual(route.geometry.coordinates,rec.path,file+' '+id);
         assert.equal(route.properties.bridge_review,rec.bridge_review,id);
+        assert.equal(route.properties.terminal_review,rec.terminal_review,id);
         if(rec.dubai)assert(!route.properties.label?.startsWith('Sharjah:'),id);
       }
       bundles++;

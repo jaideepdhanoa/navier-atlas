@@ -30,10 +30,10 @@ class DisplayTests(unittest.TestCase):
     def test_rejected_paths_require_specific_replacements(self):
         def records(name, key):
             return json.loads((ROOT / name).read_bytes())[key]
-        dubai = records('dubai-links.json', 'links')
+        dubai = records('dubai-links.json', 'links') | records('dubai_recovery.json', 'links')
         trims = records('shore-trims.json', 'trimmed')
         detours = records('coast-detours.json', 'links')
-        self.assertEqual(len(self.visible), 504)
+        self.assertEqual(len(self.visible), 507)
         self.assertEqual(len(trims), 70)
         self.assertEqual(len(detours), 79)
         for key in self.evidence['rejected']:

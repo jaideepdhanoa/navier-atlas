@@ -421,6 +421,12 @@ def build_hub(name, offline=False):
         else:
             import uae_approaches
         uae_approaches.apply(hub, out, water, projection, tile_hash)
+    if __package__:
+        from . import service_recovery, service_structures
+    else:
+        import service_recovery, service_structures
+    service_recovery.apply(hub, out, water, projection, tile_hash)
+    service_structures.apply(hub, out, water, projection, tile_hash)
     for key, row in out.items():
         print(key, row['status'], len(row['path']), row['reason'], flush=True)
     return out

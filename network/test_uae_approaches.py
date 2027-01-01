@@ -18,7 +18,7 @@ class ProvisionalPierTests(unittest.TestCase):
         data = json.loads(uae.FILE.read_text())
         keys = {'abu-dhabi/COR-1/0', 'abu-dhabi/COR-1/1', 'ras-al-khaimah/SPN-1/2', 'ras-al-khaimah/NTH-1/0'}
         self.assertEqual(set(data['records']), keys)
-        self.assertEqual({k for k, row in published.items() if row.get('terminal_review')}, keys)
+        self.assertEqual({k for k, row in published.items() if row.get('terminal_review') == uae.TERMINAL_REVIEW}, keys)
         self.assertEqual(published['ras-al-khaimah/SPN-1/0']['status'], 'hold')
         for name, key, way in [('abu-dhabi', 'lulu', 1276783183), ('ras-al-khaimah', 'qawasim-1', 934153195)]:
             group = data['groups'][name]

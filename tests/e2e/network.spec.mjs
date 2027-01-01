@@ -55,14 +55,20 @@ for(const [name,width,height] of [['desktop',1440,900],['phone',390,844]]){
       }
       await shot(page,name+'-palm');
       await page.getByRole('button',{name:'All Dubai',exact:true}).click();
+      await page.getByRole('button',{name:'Inspect Floating Bridge gap →',exact:true}).click();
+      await expect(page).toHaveURL(/focus=bridge/);
+      await expect(page.locator('#side')).toContainText('Two services have a gap');
+      if(process.env.REAL_MAP)await expect(page.locator('#map')).toHaveAttribute('data-idle','true',{timeout:40000});
+      await shot(page,name+'-bridge');
+      await page.getByRole('button',{name:'All Dubai',exact:true}).click();
       await page.locator('select[data-change=from]').selectOption('bluewaters');
       await page.locator('select[data-change=to]').selectOption('festival-city');
       await expect(page.locator('.detail')).toContainText('No permitted journey');
       await page.locator('select[data-change=design]').selectOption('transfer');
       await expect(page.locator('.summary')).toContainText('41/45');
-      await expect(page.locator('.detail')).toContainText('67 min');
+      await expect(page.locator('.detail')).toContainText('Floating Bridge');
       await page.locator('select[data-change=design]').selectOption('through');
-      await expect(page.locator('.detail')).toContainText('59 min');
+      await expect(page.locator('.detail')).toContainText('Timing under review');
       await expect(page.locator('.line')).toHaveCount(5);
       await page.reload();
       await expect(page.locator('.summary')).toContainText('45/45');
@@ -77,15 +83,21 @@ for(const [name,width,height] of [['desktop',1440,900],['phone',390,844]]){
       await page.getByRole('button',{name:'Research',exact:true}).click();
       await expect(page.locator('#side')).toContainText('Research inventory');
       await page.getByRole('button',{name:'Expansion',exact:true}).click();
-      await expect(page.locator('#side')).toContainText('13 of 53');
-      await expect(page.locator('#side .row')).toHaveCount(13);
+      await expect(page.locator('#side')).toContainText('16 of 53');
+      await expect(page.locator('#side .row')).toHaveCount(16);
+      await page.locator('[data-go*="rn-af9d261fd724"]').first().click();
+      await expect(page.locator('.detail')).toContainText('boarding location unconfirmed');
+      await page.getByRole('button',{name:'Clear route',exact:true}).click();
       const port=page.locator('select[data-change=port]');
       await port.selectOption({label:'Mina Rashid · 4 links'});
       await expect(page.locator('#side .row')).toHaveCount(4);
       await expect(page).toHaveURL(/port=/);
       await port.selectOption('');
-      await expect(page.locator('#side .row')).toHaveCount(13);
+      await expect(page.locator('#side .row')).toHaveCount(16);
       await page.getByRole('button',{name:'Research',exact:true}).click();
+      await page.locator('select[data-change=review]').selectOption('coast');
+      await expect(page.locator('[data-go*="rn-342ac0379f02"]')).toHaveCount(1);
+      await expect(page.locator('#side .row[data-go*="route="]')).toHaveCount(37);
       await page.locator('[data-go*="rn-42aa1791bb60"]').first().click();
       await expect(page.locator('.detail')).toContainText('No nearby checked water approach');
       for(const [city,stop,km] of [['abu-dhabi','lulu','1.71'],['ras-al-khaimah','qawasim-1','1.26']]){

@@ -2,7 +2,7 @@
 // inventory screen. Test those exact results again against the full coast.
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
-import {validPath} from './attach.mjs';
+import {validPath,bridgeNotice,bridgeReviews} from './attach.mjs';
 import {inventory,checked as preliminary,proposals} from './preliminary.mjs';
 export {inventory,excludedIds} from './preliminary.mjs';
 const read = name => fs.readFileSync(new URL(name,import.meta.url));
@@ -27,21 +27,36 @@ if (coast.count!==ids.size || coast.input_sha256!==digest || dubai.input_sha256!
     Object.keys(dubai.links).length!==55 || [...coast.inland,...rejected,...Object.keys(dubai.links)].some(id=>!ids.has(id)) ||
     Object.keys(trims.trimmed).some(id=>!rejected.has(id)||dubai.links[id]))
   throw Error('Shoreline inputs changed. Repeat the coastal, approach and Dubai checks.');
+// A replacement may only supersede a held link in the exact reviewed set.
+// Check the final rounded points against both recorded and trimmed endpoints.
+const piers=JSON.parse(read('dubai_recovery.json'));
+if(piers.dubai_links_sha256!==sha(read('dubai-links.json'))||
+    piers.evidence_sha256!==sha(read('dubai_recovery.osm.json'))||
+    ['tiles_sha256','input_sha256','source','barriers_sha256'].some(k=>piers[k]!==dubai[k])||
+    [...Object.keys(piers.links),...Object.keys(piers.held)].some(id=>!dubai.links[id]?.hold))
+  throw Error('Dubai approach evidence changed');
+for(const [id,row] of Object.entries(piers.links)){
+  if(piers.held[id]||!row.terminal_review||!(row.bridge_clearance_m>0)||row.bridge_review||
+      !validPath({...row,source:piers.source,tiles_sha256:piers.tiles_sha256},100)||
+      ![row.source_offset_m,row.proposal_offset_m].every(p=>p?.length===2&&p.every(m=>Number.isFinite(m)&&m>=0&&m<=100)))
+    throw Error('Unverified terminal approach '+id);
+}
 export const checked = new Map();
 for (const f of inventory){
-  const id=f.properties.id, rec={...preliminary.get(id)}, model=dubai.links[id];
+  const id=f.properties.id, rec={...preliminary.get(id)}, model=piers.links[id]||dubai.links[id];
   const cut=trims.trimmed[id];
   if(model){
     // A previous water path or trimmed line cannot substitute for failed evidence.
-    Object.assign(rec,{dubai:true,trimmed:false,mapped:undefined,path:null,review:model.hold});
+    Object.assign(rec,{dubai:true,trimmed:false,mapped:undefined,path:null,review:piers.held[id]||model.hold});
     if(!model.hold){
       const service=model.service&&services[model.service];
       if(!validPath({...model,source:dubai.source,tiles_sha256:dubai.tiles_sha256})||
+        (bridgeReviews[id]&&bridgeReviews[id].path_sha256!==model.path_sha256)||
         !(model.shore_clearance_m>=28)||!(model.distance_nm>0)||
         model.service&&(!service||service.tiles_sha256!==dubai.tiles_sha256||
           ![service.path,[...service.path].reverse()].some(p=>JSON.stringify(p)===JSON.stringify(model.path))))
         throw Error('Invalid Dubai route '+id);
-      Object.assign(rec,{path:model.path,mapped:model.distance_nm,bridge_review:model.bridge_review||undefined});
+      Object.assign(rec,{path:model.path,mapped:model.distance_nm,terminal_review:model.terminal_review,bridge_review:model.bridge_review||bridgeNotice(id)});
     }
   }else if(detours.links[id]){
     const row=detours.links[id];
@@ -68,7 +83,7 @@ export function scopeRoutes(list){
     const rec=checked.get(f.properties.id);
     if(!rec?.path||(rec.mapped&&!rec.dubai&&!rec.detour)||f.properties.render_hidden)return [];
     const {geometry_smooth,...p}=f.properties;
-    if(rec.mapped)Object.assign(p,{distance_nm:rec.mapped,modelled_water:true});
+    if(rec.mapped)Object.assign(p,{distance_nm:rec.mapped,modelled_water:true,terminal_review:rec.terminal_review});
     if(rec.dubai)Object.assign(p,{bridge_review:rec.bridge_review,
       from_city:'Dubai',to_city:'Dubai',label:p.label?.replace(/^Sharjah:/,'Dubai:')});
     return [{...f,properties:{...p,render_no_bundle:true,render_smooth:false},geometry:{type:'LineString',coordinates:rec.path}}];
