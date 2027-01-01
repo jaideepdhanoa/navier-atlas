@@ -6,7 +6,7 @@ The global map should lead with a legible service network. Keep candidate routes
 
 **Current checkpoint** · [Palm Jumeirah](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=palm) · [All Dubai](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae) · [Before and after measurements](ATLAS-SHORELINE-REVIEW.md)
 
-The latest explorer supersedes the earlier previews. Production is unchanged. Resume at checkpoint 3 with the source owner. [Floating Bridge](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=bridge) · [37 Dubai coastal holds](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&review=coast) · [Harbor review](ATLAS-HARBOR-REVIEW.md)
+The latest explorer supersedes the earlier previews. Production is unchanged. Resume at checkpoint 4 with the source owner. [Floating Bridge](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=bridge) · [37 Dubai coastal holds](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&review=coast) · [Harbor review](ATLAS-HARBOR-REVIEW.md)
 
 ## Resume checklist
 
@@ -66,7 +66,7 @@ The 27 holds comprise 23 terminal approaches beyond 250 m and four disconnected 
 
 This preview contains only the explorer, geography pages and public assets. **Never promote it to production.** Production needs the complete site, protected pages, middleware and API. The preview is a separate static deployment in the existing Vercel project.
 
-The full local build produced 413 scoped pages and 1,329 share pages. Ghana and Angola now resolve three market-specific waterfront anchors and ten POIs on Yango pages. They remain locations-only until geometry and source membership are confirmed. No markets were skipped. Output verification checked 414 route data bundles, 50 audience copies and 724 repeated service segment records. All 15 service networks are represented. The separate public explorer exclusion scan passed. The initial place index is about 112 kB uncompressed. Market geometry and the full dock index load on demand.
+At this checkpoint the build produced 413 scoped pages and 1,329 share pages. See checkpoint 4 for the current totals. Ghana and Angola now resolve three market-specific waterfront anchors and ten POIs on Yango pages. They remain locations-only until geometry and source membership are confirmed. No markets were skipped. Output verification checked 414 route data bundles, 50 audience copies and 724 repeated service segment records. All 15 service networks are represented. The separate public explorer exclusion scan passed. The initial place index is about 112 kB uncompressed. Market geometry and the full dock index load on demand.
 
 Desktop and phone browser tests passed on the final explorer. They cover market navigation, the Palm, Floating Bridge, coastal holds, transfer rules, the cross-city endpoint links and Bay Area phases. The served preview also passed separate phone and desktop checks on the Palm and Balestrand. Of 44 sampled responses, 43 matched the build byte for byte. The root included the Vercel preview toolbar. All 25 Node tests and 42 Python tests passed. Eight Python checks requiring earlier raw evidence were skipped. The separate full coastline replay below used a fresh download. All 81 employer draft checks passed. All 16 partner reference views and five schema checks passed in the final keyless preflight. A prior timeout on the Singapore phase 1 view cleared on the targeted and full reruns. Production remains blocked by the source checks below.
 
@@ -85,7 +85,35 @@ An independent [OpenStreetMap](https://osmdata.openstreetmap.de/data/land-polygo
 - Shape SHA-256 `e2fa9a870f2925054b9a8fc620ee9b84a51233376c366f9f779d7885c81bda28`
 - Index SHA-256 `ae6dfe9ee71fb86bf4f66be1bc610dc841500bd9997cb19dcc20bcae71607345`
 
-## Resume at checkpoint 3 · source reconciliation and release
+## Checkpoint 4 · source review and rendered paths
+
+1 January 2027 · [Network and partner changes](https://github.com/jaideepdhanoa/navier-atlas/commit/3a8168e80dfd78f121b1c3bdf92b5de5c52ed309) · [Held pairs](../network/held-endpoints.json) · [Warning replay](../network/trace_warnings.py)
+
+The explorer preview still represents the public output. The new checks and restricted build were tested separately. The 32 location reviews now stay attached to their two recorded docks after city reassignment. A changed pair or a newly drawn line stops the build. Each route requires separate water evidence before removal from the hold list.
+
+The current full build has 413 scoped pages, 1,324 shares, 414 data bundles, 50 audience copies, 724 repeated segments and 81 employer drafts. Exclusions are checked across all 49 applicable pages. They cover map data, market lists, nested cards, shares and metadata. Explicit partner limits take priority over cluster membership. No access or source data changed.
+
+### Rendered warnings
+
+[Replay and guard revision](https://github.com/jaideepdhanoa/navier-atlas/commit/8300b0f55c68ad71239d85c124a9c7ad1de37acf)
+
+The source audit flags both land contacts and unusually long detours. The replay compares source and output coordinates in both directions across city files, the regional index and all audience bundles. Counts represent unique route IDs.
+
+| Source class | Flagged | Excluded | Listed without a line | Revised lines | Unchanged lines |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Story | 19 | 2 | 13 | 4 | 0 |
+| Other | 1,098 | 99 | 976 | 11 | 12 |
+| Total | 1,117 | 101 | 989 | 15 | 12 |
+
+All 27 visible paths cleared the raw 31 December land polygons in both coordinate systems, without inland exceptions. Eight of the twelve unchanged paths had coarse land warnings. The other four had detour warnings only. Source review remains open. The full replay reproduced the checkpoint 3 results for all 673 mapped records. Neither check measures navigable depth or bridge clearance.
+
+### Verify the approved revision
+
+All 16 reference browser views and five schema checks passed. The keyless build passed 29 Node tests and 46 Python tests, including two replayed separately against the December coastline. Eight Python checks require earlier raw evidence and remain skipped. Desktop and phone Chromium passed. The full release check still stops on the original data. The release command rejects missing required seal entries and incompatible flags. A missing global or UAE mask and an incomplete source scan each fail release validation.
+
+In an isolated trial, proposed city and cluster records resolved all 32 missing references and five assignments. The trial retained all holds, 6,490 route geometries and 10,586 dock locations. All 96 partner checks passed on a second pass after withdrawing disputed claims. Six proposed country groups still need review. Nothing in the trial grants access or constitutes a release. Never reuse shoreline receipts after changing their inputs.
+
+## Resume at checkpoint 4 · source reconciliation and release
 
 1. Reconcile with current main before merging anything. The existing source release checks failed against the unchanged starting data. Hand the differences to the data owner for correction, revalidation and a fresh seal. See the [release handoff](../HANDOFF-ATLAS-NETWORK-2026-12-31.md). Do not regenerate a seal over unreviewed files.
 2. After an approved data change, replay the affected checks below. Compare every count with this checkpoint. Investigate every lost market, dropped service, changed stop or new hold before publishing. If the pinned tile version is unavailable, preserve the existing holds and review a new version explicitly.
@@ -94,7 +122,7 @@ An independent [OpenStreetMap](https://osmdata.openstreetmap.de/data/land-polygo
 
 ### Rebuild and verify
 
-Use Node 22 or newer and Python 3.12. The ordinary build reads checked evidence from git. It does not fetch water tiles.
+Use Node 22 or newer and Python 3.12. Install the Python packages shown below before running release checks. The ordinary build reads checked evidence from git. It does not fetch water tiles.
 
 ```sh
 npm ci --prefix scripts/preflight
@@ -113,12 +141,13 @@ node scripts/preflight/preflight.mjs . --release
 For an isolated preview, run `node network/build.mjs /tmp/atlas-public` in a clean target followed by `node network/verify.mjs /tmp/atlas-public --explorer-only`. For new evidence or a replay, use the following commands. Remove `--check` only when deliberately regenerating the relevant output in order. On an empty cache, omit `--offline` for the first water and local checks. Keep the pinned tile cache out of git.
 
 ```sh
-python -m pip install -r network/requirements.txt
+python -m pip install -r network/requirements.txt global-land-mask==1.0.0
 python -B network/audit.py --check
 python -B network/recover.py --check
 python -B network/water.py --check --offline
 python -B network/local.py --check --offline
 python -B network/recheck_coast.py /path/to/land_polygons.shp --dist _dist
+python -B network/trace_warnings.py _dist /path/to/land_polygons.shp
 ```
 
 Continue with the [independent coastal replays](../network/water-README.md#replay) and complete test discovery. The shorter commands above cover only the first pass.
