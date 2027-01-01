@@ -1630,7 +1630,9 @@ import { makeNetwork, planTrip } from './planner.mjs';
         'text-offset': [0, 1.35],
         'text-anchor': 'top',
         // Fonts must exist in the active basemap style (CARTO / OpenFreeMap)
-        'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'],
+        'text-font': window.CARTO_BASEMAP_KEY
+          ? ['Open Sans Regular', 'Arial Unicode MS Regular']
+          : ['Noto Sans Regular'],
         'text-max-width': 10,
         'text-allow-overlap': false,
       },
