@@ -4,9 +4,9 @@ Baseline fccec0a · branch codex/atlas-network-v2-20261231 · started 31 Decembe
 
 The global map should lead with a legible service network. Keep candidate routes separate. Preserve partner isolation, the sealed inputs, audience pages and shared city links. This is a planning product. Geometry checks alone cannot establish navigability.
 
-**Current checkpoint** · [Palm Jumeirah](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=palm) · [All Dubai](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae) · [Before and after measurements](ATLAS-SHORELINE-REVIEW.md)
+**Current checkpoint** · [Palm Jumeirah](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=palm) · [All Dubai](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae) · [Before and after measurements](ATLAS-SHORELINE-REVIEW.md)
 
-The [harbor and bridge revision](https://github.com/jaideepdhanoa/navier-atlas/commit/e0eae4154edd073dc10ba7497491969f62740094) supersedes the first two previews. The production site has not changed. Resume at checkpoint 3 after source review. [Floating Bridge](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=bridge) · [37 Dubai coastal holds](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&review=coast) · [Harbor review](ATLAS-HARBOR-REVIEW.md)
+The latest explorer supersedes the earlier previews. Production is unchanged. Resume at checkpoint 3 with the source owner. [Floating Bridge](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=bridge) · [37 Dubai coastal holds](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&review=coast) · [Harbor review](ATLAS-HARBOR-REVIEW.md)
 
 ## Resume checklist
 
@@ -33,7 +33,7 @@ Checked out the baseline and identified 6,490 route records and 15 hub definitio
 
 PR [#436](https://github.com/jaideepdhanoa/navier-atlas/pull/436) contains the map implementation at 893b556 and the output checks and layout refinements at 07ad1b9. No sealed input changed. Generated files, tile caches and reference captures stay out of the branch.
 
-- The first pass drew 969 candidate routes. The independent coastal review changed 169 paths and removed 462 from the map. It kept 338 paths unchanged. In the current 6,490-record inventory, 507 have drawable paths, 5,366 are research-only, 616 are excluded and one lacks an assignable market. The 507 comprise 207 original paths, 126 trimmed paths and 174 modelled alternatives. The legacy aggregate receives 428 paths. Remapped paths never inherit former fares.
+- The first pass drew 969 candidate routes. The independent coastal review changed 169 paths and removed 462 from the map. It kept 338 paths unchanged. In the current 6,490-record inventory, 507 have drawable paths, 5,367 are research-only and 616 are excluded. No record remains unassigned. The 507 comprise 207 original paths, 126 trimmed paths and 174 modelled alternatives. The legacy aggregate receives 428 paths. Remapped paths never inherit former fares.
 - Of 406 indexed cities, 15 have proposed service networks, 143 more have screened candidate links, 239 more have locations only and nine have neither. Search and a city page do not imply route coverage. Prioritize the candidates in Dubai, Manama, Singapore, the Riau Islands and Desaru Coast. These markets have 37, 29, 24, 22 and 21 newly held records respectively when counted by origin.
 - The old water-layer test missed piers and other coastal structures. Dubai now uses 95 zoom-14 water tiles and 1,602 OSM coastal ways, plus a separate Palm bridge mask. All 11 services and 16 retained candidates avoid those mapped coastal obstacles. An independent 1,104-way bridge overlay identified two legs that must stop on either side of Floating Bridge. Three legs serving Atlantis and one corresponding candidate still need confirmation at the west bridge. Twenty-two boarding points and five route-only endpoint IDs have exact display corrections. Expansion groups exact shared approaches into one marker and a terminal filter. The legacy Bolt UAE landing camera now frames all five UAE cities and the wider Gulf footprint remains available at phase 3.
 - Globally, 164 service legs have continuous lines and two have separate sections. The remaining 27 have no path. The second review restored 13 service legs, revised another 21 around harbor structures and rechecked all candidate and service paths against the full OSM coastline. Inland exceptions require explicit water polygons. See the [replay guide](../network/water-README.md).
@@ -62,17 +62,30 @@ The 27 holds comprise 23 terminal approaches beyond 250 m and four disconnected 
 
 ## Checkpoint 2 · review preview
 
-[Dubai](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae) · [UAE](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/cluster/uae) · [Bay Area](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/san-francisco-bay-area-usa) · [Through-service study](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?from=bluewaters&to=festival-city&design=through)
+[Dubai](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae) · [UAE](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/cluster/uae) · [Bay Area](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/san-francisco-bay-area-usa) · [Through-service study](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?from=bluewaters&to=festival-city&design=through)
 
 This preview contains only the explorer, geography pages and public assets. **Never promote it to production.** Production needs the complete site, protected pages, middleware and API. The preview is a separate static deployment in the existing Vercel project.
 
-The full local build produced 413 scoped pages and 1,333 share pages. Ghana and Angola now resolve three market-specific waterfront anchors and ten POIs on Yango pages. They remain locations-only until geometry and source membership are confirmed. No markets were skipped. Output verification checked 414 route data bundles, 50 audience copies and 724 repeated service segment records. All 15 service networks are represented. The separate public explorer exclusion scan passed. The initial place index is about 112 kB uncompressed. Market geometry and the full dock index load on demand.
+The full local build produced 413 scoped pages and 1,329 share pages. Ghana and Angola now resolve three market-specific waterfront anchors and ten POIs on Yango pages. They remain locations-only until geometry and source membership are confirmed. No markets were skipped. Output verification checked 414 route data bundles, 50 audience copies and 724 repeated service segment records. All 15 service networks are represented. The separate public explorer exclusion scan passed. The initial place index is about 112 kB uncompressed. Market geometry and the full dock index load on demand.
 
-Desktop and phone tests covered the UAE, the Palm, Floating Bridge, the 37 holds, provisional pier warnings and Bay Area phases. The final 17 Node tests cover 3,655 pair and phase comparisons and 6,222 emitted layer and journey checks. The 48 Python tests passed with offline tile and raw coast checks. The public preview serves the tested planner, app, chart and six revised city bundles. Check the protected pages again on the complete release. The earlier 16-frame pass applied to the preceding revision only.
+Desktop and phone browser tests passed on the final explorer. They cover market navigation, the Palm, Floating Bridge, coastal holds, transfer rules, the cross-city endpoint links and Bay Area phases. The served preview also passed separate phone and desktop checks on the Palm and Balestrand. Of 44 sampled responses, 43 matched the build byte for byte. The root included the Vercel preview toolbar. All 25 Node tests and 42 Python tests passed. Eight Python checks requiring earlier raw evidence were skipped. The separate full coastline replay below used a fresh download. All 81 employer draft checks passed. All 16 partner reference views and five schema checks passed in the final keyless preflight. A prior timeout on the Singapore phase 1 view cleared on the targeted and full reruns. Production remains blocked by the source checks below.
 
 The solver retains the original service assumptions for comparisons. Excluding gaps, the current plan connects 26 pairs. The transfer and through studies each connect 28. Their full theoretical totals are 29, 41 and 45. Never present the old 67 or 59 minute examples as current estimates. The planner and calculator withhold timing where a leg is unmapped, split, provisional or more than 25% different in length.
 
-## Resume from checkpoint 3 · release
+## Checkpoint 3 · endpoint and boundary checks
+
+[Revision 2ef8b10](https://github.com/jaideepdhanoa/navier-atlas/commit/2ef8b101abf1642b042fe7f79add0083cc8804c5) · [Curaçao](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/curacao-curacao?view=research&review=locations&route=rn-aefa1c104456) · [Balestrand to Flåm](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/balestrand-norway?view=research&review=locations&route=rn-3662cf99068b)
+
+All 6,490 records are accounted for. The new location filter surfaces 32 held links, including the missing Curaçao record. Two intercity cases now fetch the second dock from its own city. Either endpoint opens the corresponding location. No inferred path, timetable or fare is drawn. Research identifies older city IDs, missing location fields and missing regional membership separately. Correct the source records and review the water paths independently.
+
+The audience build removes excluded locations and their dependent routes from nine pages where overlapping groups brought them back into scope. It also omits four related shares. The independent check covers all 49 pages for the three affected partners. The scope sync now preserves unrelated fields and rejects conflicted batches. Use dry review first. No grants or sealed inputs changed.
+
+An independent [OpenStreetMap](https://osmdata.openstreetmap.de/data/land-polygons.html) replay used the 31 December 2026 09:00 UTC split land polygons in WGS84. It tested the full lengths of 507 candidates and 166 service legs in source coordinates and after Web Mercator projection. Both passes found **zero unresolved land intersections**. In each pass, 42 candidates and 20 services contacted the broad land polygons entirely within the specific record's reviewed inland water. The two Floating Bridge legs were checked as disjoint parts. The missing spans remain blank. This screen does not cover clearance, depth, vessel width, recent works or dock access.
+
+- Shape SHA-256 `e2fa9a870f2925054b9a8fc620ee9b84a51233376c366f9f779d7885c81bda28`
+- Index SHA-256 `ae6dfe9ee71fb86bf4f66be1bc610dc841500bd9997cb19dcc20bcae71607345`
+
+## Resume at checkpoint 3 · source reconciliation and release
 
 1. Reconcile with current main before merging anything. The existing source release checks failed against the unchanged starting data. Hand the differences to the data owner for correction, revalidation and a fresh seal. See the [release handoff](../HANDOFF-ATLAS-NETWORK-2026-12-31.md). Do not regenerate a seal over unreviewed files.
 2. After an approved data change, replay the affected checks below. Compare every count with this checkpoint. Investigate every lost market, dropped service, changed stop or new hold before publishing. If the pinned tile version is unavailable, preserve the existing holds and review a new version explicitly.
@@ -91,6 +104,8 @@ node scripts/build-site.mjs --profile=public
 node --test network/test-*.mjs
 node network/verify.mjs _dist
 node network/verify-loi.mjs _dist
+node scripts/verify-partner-boundaries.mjs _dist
+node scripts/sync-partner-map-scope.mjs --dry
 (cd tests/e2e && npx playwright install chromium && REAL_MAP=1 npx playwright test --config network.config.mjs)
 node scripts/preflight/preflight.mjs . --release
 ```
@@ -103,6 +118,7 @@ python -B network/audit.py --check
 python -B network/recover.py --check
 python -B network/water.py --check --offline
 python -B network/local.py --check --offline
+python -B network/recheck_coast.py /path/to/land_polygons.shp --dist _dist
 ```
 
 Continue with the [independent coastal replays](../network/water-README.md#replay) and complete test discovery. The shorter commands above cover only the first pass.
