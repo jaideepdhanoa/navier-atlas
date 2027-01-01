@@ -1,4 +1,4 @@
-import {searchPlaces} from './registry.mjs';
+import {searchPlaces,candidatePorts} from './registry.mjs';
 import {makeNetwork,planTrip,coverage} from './planner.mjs';
 import {chart} from './chart.mjs';
 
@@ -210,9 +210,14 @@ function service(c,d,q,body){
 function candidates(c,d,q,body,mode){
   const research=mode==='research',expand=mode==='expand',scope=q.get('scope')||'local';
   const eligible=d.routes.filter(r=>r.path),showList=research?d.routes:expand?eligible.filter(r=>r.scope===scope):eligible.filter(r=>r.scope==='local');
-  const selected=showList.find(r=>r.id===q.get('route'));
+  const distinct=research?showList:showList.filter((r,i,a)=>i===a.findIndex(v=>(v.from===r.from&&v.to===r.to)||(v.from===r.to&&v.to===r.from)));
+  const ports=candidatePorts(distinct);
+  const shared=expand?[...ports.values()].filter(p=>p.routes.size>1).sort((a,b)=>b.routes.size-a.routes.size||a.title.localeCompare(b.title)):[];
+  const port=shared.find(p=>p.id===q.get('port'));
+  const matches=port?distinct.filter(r=>port.routes.has(r.id)):distinct;
+  const selected=showList.find(r=>r.id===q.get('route')&&(!port||port.routes.has(r.id)));
   const dock=d.stops.find(s=>s.id===q.get('dock'));
-  if(expand)body+='<div class="tabs small">'+[['local','Local'],['regional','Regional'],['international','International']].map(([k,l])=>tab(here({scope:k,route:null}),l,k===scope)).join('')+'</div>';
+  if(expand)body+='<div class="tabs small">'+[['local','Local'],['regional','Regional'],['international','International']].map(([k,l])=>tab(here({scope:k,route:null,port:null}),l,k===scope)).join('')+'</div>';
   if(!research&&!expand)body+=text('This market has no published service plan. Explore screened route candidates and recorded boarding locations.');
   if(expand&&c.hub==='dubai'&&scope==='local'){
     const audited=d.routes.filter(r=>r.coastal_review);
@@ -221,28 +226,31 @@ function candidates(c,d,q,body,mode){
     if(eligible.some(r=>r.bridge_review))body+='<p class="risk">Atlantis links use the west bridge opening. Vessel clearance is unverified.</p>';
   }
   if(research)body+=text('The research list includes paths under review. Only screened links can appear on the map.');
+  if(shared.length)body+=select('port','Shared terminals',[['','All terminals'],...shared.map(p=>[p.id,compact(p.title)+' · '+p.routes.size+' links'])],port?.id);
   if(dock)body+='<div class="detail">'+btn(here({dock:null}),'×','dismiss','aria-label="Close location"')+'<strong>'+html(dock.name)+'</strong>'+text('Recorded location · '+dock.lat.toFixed(4)+', '+dock.lng.toFixed(4))+'</div>';
   if(selected)body+='<div class="detail">'+btn(here({route:null}),'×','dismiss','aria-label="Clear route"')+'<strong>'+html(selected.from)+' → '+html(selected.to)+'</strong>'+
     text(selected.status+(selected.distance?(selected.remodelled?' · mapped distance ':' · source estimate ')+selected.distance+' nmi':'')+(selected.fare?' · model fare $'+selected.fare:''))+
     (selected.bridge_review?'<p class="risk">'+html(selected.bridge_review)+'</p>':'')+
     (selected.approach?text('The displayed line ends at the screened water approaches.'):!selected.path?text(selected.review||'Geometry withheld pending review.'):'')+'</div>';
-  const matches=research?showList:showList.filter((r,i,a)=>i===a.findIndex(v=>(v.from===r.from&&v.to===r.to)||(v.from===r.to&&v.to===r.from)));
   const max=expand||research?matches.length:6;
   body+=sect(research?'Research inventory':expand?'Candidate links':'Selected candidates',Math.min(matches.length,max));
   if(!matches.length)body+=text('No matching links. Select Research for recorded locations and pending paths.');
   body+=matches.slice(0,max).map(r=>row(here({route:r.id,dock:null}),r.from+' → '+r.to,r.status+(r.distance?' · '+r.distance+' nmi':''),r.path?mint:muted)).join('');
   if(research||!matches.length)body+=sect('Locations',d.stops.length)+d.stops.map(s=>row(here({dock:s.id,route:null,view:'research'}),s.name)).join('');
   body+=text('Distances are study estimates unless marked as modelled water paths. Depth and operating access require separate checks.');
-  const display=selected?[selected]:research?[]:matches.slice(0,expand?(c.hub==='dubai'?matches.length:10):6);
+  const display=selected?[selected]:research?[]:matches.slice(0,expand?(c.hub==='dubai'||port?matches.length:10):6);
   const paths=display.filter(r=>r.path).map(r=>routePath(r,!!selected));
   const pins=[];
-  for(const r of display)if(r.path){
-    for(const [title,coord] of [[r.from,r.path[0]],[r.to,r.path.at(-1)]])pins.push({xy:coord,title:compact(title),color:mint,size:4,target:here({route:r.id})});
+  for(const marker of candidatePorts(display).values()){
+    const hub=expand&&ports.get(marker.id).routes.size>1;
+    const active=marker.id===port?.id;
+    pins.push({xy:marker.xy,title:compact(marker.title),color:active?gold:mint,size:hub?5:4,major:hub,
+      target:hub?here({port:active?null:marker.id,route:null}):here({route:[...marker.routes][0]})});
   }
   const focus=pins.map(p=>p.xy).concat(paths.flatMap(p=>p.path));
   if(research||!pins.length)for(const s of d.stops)pins.push({xy:xy(s),title:dock===s?s.name:'',color:s===dock?gold:muted,major:s===dock,size:s===dock?7:3.5,target:here({view:'research',dock:s.id,route:null})});
   if(!pins.length)pins.push(cityPin(c));
-  return {body,paths,pins,focus:dock?[xy(dock)]:focus.length?focus:[xy(c)],zoom:dock?14:11,key:dot(mint,'Candidate link')+dot(muted,'Location')};
+  return {body,paths,pins,focus:dock?[xy(dock)]:focus.length?focus:[xy(c)],zoom:dock?14:11,key:dot(mint,'Candidate link')+(shared.length?'<span><em></em>Shared terminal</span>':dot(muted,'Location'))};
 }
 async function cityView(c,q){
   const d=await get('data/'+encodeURIComponent(c.id)), group=markets.get(c.clusterId);
@@ -327,7 +335,7 @@ document.addEventListener('click',e=>{
 });
 $('side').onchange=e=>{
   const k=e.target.dataset.change;
-  if(k)navigate(here({[k]:e.target.value,stop:null,line:null}));
+  if(k)navigate(here({[k]:e.target.value,stop:null,line:null,route:null}));
 };
 window.onpopstate=render;
 $('handle').onclick=()=>$('handle').setAttribute('aria-expanded',document.body.classList.toggle('expanded'));

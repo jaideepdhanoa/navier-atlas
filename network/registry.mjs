@@ -286,3 +286,20 @@ export function searchPlaces(registry, query, limit = 12) {
   return hits.sort((a, b) => a.rank - b.rank || byName(a.place, b.place))
     .slice(0, limit).map(({ place, type }) => ({ ...place, type }));
 }
+
+// Group the exact plotted approaches. Similar names or nearby coordinates
+// alone cannot establish that two routes share one boarding point.
+export function candidatePorts(routes) {
+  const ports=new Map();
+  for(const route of routes) {
+    if(!route.path)continue;
+    for(const [end,index] of [['from',0],['to',-1]]) {
+      const xy=route.path.at(index), title=route[end];
+      const id=xy.join(',');
+      const port=ports.get(id) || {id,xy,title,routes:new Set()};
+      port.routes.add(route.id);
+      ports.set(id,port);
+    }
+  }
+  return ports;
+}

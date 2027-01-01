@@ -79,6 +79,12 @@ for(const [name,width,height] of [['desktop',1440,900],['phone',390,844]]){
       await page.getByRole('button',{name:'Expansion',exact:true}).click();
       await expect(page.locator('#side')).toContainText('13 of 53');
       await expect(page.locator('#side .row')).toHaveCount(13);
+      const port=page.locator('select[data-change=port]');
+      await port.selectOption({label:'Mina Rashid · 4 links'});
+      await expect(page.locator('#side .row')).toHaveCount(4);
+      await expect(page).toHaveURL(/port=/);
+      await port.selectOption('');
+      await expect(page.locator('#side .row')).toHaveCount(13);
       await page.getByRole('button',{name:'Research',exact:true}).click();
       await page.locator('[data-go*="rn-42aa1791bb60"]').first().click();
       await expect(page.locator('.detail')).toContainText('No nearby checked water approach');

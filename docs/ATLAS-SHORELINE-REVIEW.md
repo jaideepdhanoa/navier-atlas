@@ -2,7 +2,7 @@
 
 31 December 2026 · baseline [fb29317](https://github.com/jaideepdhanoa/navier-atlas/commit/fb29317b04399ee839ecbb7c92fca4e3c1a737be) · [resumable plan](ATLAS-NETWORK-PLAN.md)
 
-[Open the Palm](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=palm) · [World Islands](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=world) · [Creek](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=creek) · [All Dubai](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae) · [Expansion](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=expand)
+[Open the Palm](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=palm) · [World Islands](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=world) · [Creek](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=creek) · [All Dubai](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae) · [Expansion](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=expand)
 
 ![The previous expansion route crosses the Palm. The previous through route passes under the trunk. The revised routes use open water and the western bridge opening.](ATLAS-PALM-REVIEW.svg)
 
@@ -16,6 +16,8 @@ The previous preview used two different route sources. Its simplified water laye
 | Four scoped UAE partner pages | 30 distinct links collectively crossed land more than 200 m away from an endpoint. | The pages share the 13 checked paths. One candidate matches a bridge-dependent Atlantis service. |
 
 Distances on land across the old 47 add to **78.55 km**. The sum counts common stretches on multiple links. Dubai Harbour Marina to Palm Jumeirah Marina West accounted for 4.24 km and is held. Dubai Harbour Cruise Terminal to Atlantis accounted for 3.12 km. The latter now uses the same water approach as the service network.
+
+[Filter the four Mina Rashid links](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=expand&port=55.2859486%2C25.2772438). The Expansion view combines exact shared approaches into one marker. Nearby berths keep separate pins.
 
 ## Remaining constraints
 
@@ -48,53 +50,53 @@ Each route opens its current record. The old land column measures total intersec
 
 | Previous link | Old land, m | Old structure contacts | Outcome |
 | --- | ---: | ---: | --- |
-| [Dubai Harbour Marina → Palm Jumeirah Marina West](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-42aa1791bb60) | 4,240.9 | 2 | No nearby checked water approach |
-| [Dubai Harbour Cruise Terminal → Mina Rashid Cruise Terminal](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-a50e709072a9) | 4,126.2 | 1 | Revised · 19.06 nmi |
-| [Mina Rashid Cruise Terminal → Bluewaters Ferry Station](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-7617fc7640c4) | 3,455.6 | 3 | Revised · 19.35 nmi |
-| [The World Islands → Bluewaters Marina](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-fb4ca86ddc17) | 3,383.5 | 1 | No nearby checked water approach |
-| [Bulgari Yacht Club & Marina → Bluewaters Marina](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-a68bae54cfb2) | 3,245.9 | 4 | No nearby checked water approach |
-| [Dubai Harbour Cruise Terminal → Atlantis The Palm Jetty](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-c6db0ce8b6a6) | 3,124.0 | 2 | Revised · 2.73 nmi · bridge review |
-| [Côte d'Azur Resort Marina (Heart of Europe) → Bluewaters Marina](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-95437958ddd3) | 3,067.7 | 0 | Ambiguous water approach |
-| [Atlantis The Palm Jetty → The World Islands](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-842804312dbf) | 2,755.9 | 0 | Unresolved Palm bridge passage |
-| [Bluewaters Marina → Rixos The Palm Jetty](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-527711d9b702) | 2,716.1 | 3 | No nearby checked water approach |
-| [D-Marin Marsa Al Arab Marina → Dubai Offshore Sailing Club](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-5d5b4efda701) | 2,518.8 | 4 | No nearby checked water approach |
-| [Dubai Harbour → The World Islands](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-986d5da02866) | 2,497.8 | 2 | No nearby checked water approach |
-| [Dubai island Marina Slipway → Palm Jumeirah Marina](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-150a06465840) | 2,485.8 | 2 | Unresolved Palm bridge passage |
-| [Dubai Harbour Cruise Terminal → The World Islands](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-f4c2f161324c) | 2,485.2 | 1 | Revised · 13.25 nmi |
-| [Madinat Jumeirah / Burj Al Arab waterfront → Dubai Harbour](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-25df00c503ff) | 2,411.3 | 3 | No nearby checked water approach |
-| [Bluewaters Ferry Station → Dubai Canal 1](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-02b2927692e0) | 2,332.0 | 3 | Revised · 12.63 nmi |
-| [Bluewaters Marina → Jebel Ali Golf Resort & Spa Marina](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-cfa6df86813c) | 2,269.0 | 2 | No nearby checked water approach |
-| [Côte d'Azur Resort Marina → Bulgari Yacht Club & Marina](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-122e1872dd04) | 2,251.8 | 1 | Ambiguous water approach |
-| [Souq Al Marfa Ferry Terminal → Dubai island Marina Slipway](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-d28b72974069) | 2,131.2 | 5 | No nearby checked water approach |
-| [Jumeirah Zabeel Saray Jetty → Anantara The Palm Dubai Jetty](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-06e17bdfc53d) | 1,970.0 | 0 | No nearby checked water approach |
-| [Atlantis The Palm Jetty → Bluewaters Marina](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-d3a88461a5ed) | 1,922.2 | 1 | No nearby checked water approach |
-| [Dubai Offshore Sailing Club → Dubai Canal 1](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-a71c697bf988) | 1,734.8 | 4 | No nearby checked water approach |
-| [Dubai Offshore Sailing Club → Dubai Canal 1](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-e4fadc30b34c) | 1,734.8 | 4 | No nearby checked water approach |
-| [Waldorf Astoria Dubai Palm Jumeirah Jetty → Atlantis The Palm Jetty](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-49024d4e708a) | 1,600.2 | 0 | Unresolved Palm bridge passage |
-| [Dubai Marina → Palm Jumeirah (Nakheel Mall / The Pointe)](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-e437a388ec3c) | 1,579.8 | 1 | Unresolved Palm bridge passage |
-| [Bulgari Yacht Club & Marina → La Mer / J1 Beach Jetty](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-faac84ea1206) | 1,471.3 | 5 | Revised · 2.91 nmi |
-| [The Floating Venice → Dubai Canal 1](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-b18d1de8318e) | 1,455.8 | 1 | Revised · 7.59 nmi |
-| [Dubai Offshore Sailing Club → Dubai Canal 1](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-a8f060b943c7) | 1,444.3 | 5 | No nearby checked water approach |
-| [Côte d'Azur Resort Marina → Anantara World Islands Resort Jetty](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-af9d261fd724) | 1,376.1 | 1 | Ambiguous water approach |
-| [Burj Al Arab Private Jetty → Dubai Offshore Sailing Club](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-a72b098a81ea) | 1,313.4 | 7 | No nearby checked water approach |
-| [Cruise Terminal 2 → Mina Rashid Cruise Terminal](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-2aeb8fefd179) | 1,246.0 | 0 | Revised · 0.45 nmi |
-| [Mina Rashid Cruise Terminal → The World Islands](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-42c930859766) | 1,143.9 | 1 | Revised · 7.46 nmi |
-| [La Mer / J1 Beach Jetty → Nikki Beach Resort Pearl Jumeirah Jetty](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-9349160e716f) | 1,042.8 | 4 | Revised · 1.45 nmi |
-| [Bulgari Yacht Club & Marina → Dubai Canal 1](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-431fbec4e3db) | 1,025.0 | 2 | Revised · 1.12 nmi |
-| [Dubai Canal 1 → Bulgari Hotel Yacht Club](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-d2220802b7d1) | 1,015.7 | 2 | Revised · 1.09 nmi |
-| [Palm Jumeirah Marina West → Atlantis The Palm Jetty](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-b49c885ed913) | 834.2 | 0 | No nearby checked water approach |
-| [Anantara World Islands Resort Jetty → Dubai Offshore Sailing Club](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-9d463c3eb8d8) | 768.4 | 4 | No nearby checked water approach |
-| [Atlantis The Palm Jetty → One&Only The Palm Jetty](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-9eb8c1a0d47f) | 612.8 | 1 | No nearby checked water approach |
-| [JBR The Walk Water Taxi Station → One&Only The Palm Jetty](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-d10689b7eb68) | 520.8 | 2 | No nearby checked water approach |
-| [JBR The Walk Water Taxi Station → Jumeirah Zabeel Saray Jetty](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-cc58074ae300) | 491.2 | 1 | No nearby checked water approach |
-| [W Dubai The Palm Jetty → Jumeirah Zabeel Saray Jetty](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-c4e06fd812db) | 463.3 | 0 | No nearby checked water approach |
-| [Dubai island Marina Slipway → Mina Rashid Cruise Terminal](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-b505925b95a3) | 280.4 | 1 | Revised distance needs review |
-| [Al Fahidi → Al Ghubaiba (Ferry + Water Bus + Abra)](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-05934d277a25) | 0.0 | 3 | Ambiguous water approach |
-| [Al Ghubaiba (Ferry + Water Bus + Abra) → Baniyas 1](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-136f9b2ba292) | 0.0 | 3 | Ambiguous water approach |
-| [Dubai Old Souq → Al Fahidi](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-b24d86f72f94) | 0.0 | 2 | Revised · 0.34 nmi |
-| [Marasi Business Bay Marina → Dubai Canal 1](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-5f9fdc2fe6ca) | 0.0 | 2 | No nearby checked water approach |
-| [Dubai Old Souq → Côte d'Azur Resort Marina (Heart of Europe)](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-342ac0379f02) | 0.0 | 1 | Ambiguous water approach |
-| [Dubai Old Souq → Sharjah Aquarium](https://navier-atlas-ntbs0x51h-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-3620b59cfdea) | 0.0 | 21 | No nearby checked water approach |
+| [Dubai Harbour Marina → Palm Jumeirah Marina West](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-42aa1791bb60) | 4,240.9 | 2 | No nearby checked water approach |
+| [Dubai Harbour Cruise Terminal → Mina Rashid Cruise Terminal](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-a50e709072a9) | 4,126.2 | 1 | Revised · 19.06 nmi |
+| [Mina Rashid Cruise Terminal → Bluewaters Ferry Station](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-7617fc7640c4) | 3,455.6 | 3 | Revised · 19.35 nmi |
+| [The World Islands → Bluewaters Marina](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-fb4ca86ddc17) | 3,383.5 | 1 | No nearby checked water approach |
+| [Bulgari Yacht Club & Marina → Bluewaters Marina](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-a68bae54cfb2) | 3,245.9 | 4 | No nearby checked water approach |
+| [Dubai Harbour Cruise Terminal → Atlantis The Palm Jetty](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-c6db0ce8b6a6) | 3,124.0 | 2 | Revised · 2.73 nmi · bridge review |
+| [Côte d'Azur Resort Marina (Heart of Europe) → Bluewaters Marina](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-95437958ddd3) | 3,067.7 | 0 | Ambiguous water approach |
+| [Atlantis The Palm Jetty → The World Islands](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-842804312dbf) | 2,755.9 | 0 | Unresolved Palm bridge passage |
+| [Bluewaters Marina → Rixos The Palm Jetty](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-527711d9b702) | 2,716.1 | 3 | No nearby checked water approach |
+| [D-Marin Marsa Al Arab Marina → Dubai Offshore Sailing Club](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-5d5b4efda701) | 2,518.8 | 4 | No nearby checked water approach |
+| [Dubai Harbour → The World Islands](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-986d5da02866) | 2,497.8 | 2 | No nearby checked water approach |
+| [Dubai island Marina Slipway → Palm Jumeirah Marina](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-150a06465840) | 2,485.8 | 2 | Unresolved Palm bridge passage |
+| [Dubai Harbour Cruise Terminal → The World Islands](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-f4c2f161324c) | 2,485.2 | 1 | Revised · 13.25 nmi |
+| [Madinat Jumeirah / Burj Al Arab waterfront → Dubai Harbour](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-25df00c503ff) | 2,411.3 | 3 | No nearby checked water approach |
+| [Bluewaters Ferry Station → Dubai Canal 1](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-02b2927692e0) | 2,332.0 | 3 | Revised · 12.63 nmi |
+| [Bluewaters Marina → Jebel Ali Golf Resort & Spa Marina](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-cfa6df86813c) | 2,269.0 | 2 | No nearby checked water approach |
+| [Côte d'Azur Resort Marina → Bulgari Yacht Club & Marina](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-122e1872dd04) | 2,251.8 | 1 | Ambiguous water approach |
+| [Souq Al Marfa Ferry Terminal → Dubai island Marina Slipway](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-d28b72974069) | 2,131.2 | 5 | No nearby checked water approach |
+| [Jumeirah Zabeel Saray Jetty → Anantara The Palm Dubai Jetty](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-06e17bdfc53d) | 1,970.0 | 0 | No nearby checked water approach |
+| [Atlantis The Palm Jetty → Bluewaters Marina](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-d3a88461a5ed) | 1,922.2 | 1 | No nearby checked water approach |
+| [Dubai Offshore Sailing Club → Dubai Canal 1](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-a71c697bf988) | 1,734.8 | 4 | No nearby checked water approach |
+| [Dubai Offshore Sailing Club → Dubai Canal 1](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-e4fadc30b34c) | 1,734.8 | 4 | No nearby checked water approach |
+| [Waldorf Astoria Dubai Palm Jumeirah Jetty → Atlantis The Palm Jetty](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-49024d4e708a) | 1,600.2 | 0 | Unresolved Palm bridge passage |
+| [Dubai Marina → Palm Jumeirah (Nakheel Mall / The Pointe)](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-e437a388ec3c) | 1,579.8 | 1 | Unresolved Palm bridge passage |
+| [Bulgari Yacht Club & Marina → La Mer / J1 Beach Jetty](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-faac84ea1206) | 1,471.3 | 5 | Revised · 2.91 nmi |
+| [The Floating Venice → Dubai Canal 1](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-b18d1de8318e) | 1,455.8 | 1 | Revised · 7.59 nmi |
+| [Dubai Offshore Sailing Club → Dubai Canal 1](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-a8f060b943c7) | 1,444.3 | 5 | No nearby checked water approach |
+| [Côte d'Azur Resort Marina → Anantara World Islands Resort Jetty](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-af9d261fd724) | 1,376.1 | 1 | Ambiguous water approach |
+| [Burj Al Arab Private Jetty → Dubai Offshore Sailing Club](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-a72b098a81ea) | 1,313.4 | 7 | No nearby checked water approach |
+| [Cruise Terminal 2 → Mina Rashid Cruise Terminal](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-2aeb8fefd179) | 1,246.0 | 0 | Revised · 0.45 nmi |
+| [Mina Rashid Cruise Terminal → The World Islands](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-42c930859766) | 1,143.9 | 1 | Revised · 7.46 nmi |
+| [La Mer / J1 Beach Jetty → Nikki Beach Resort Pearl Jumeirah Jetty](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-9349160e716f) | 1,042.8 | 4 | Revised · 1.45 nmi |
+| [Bulgari Yacht Club & Marina → Dubai Canal 1](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-431fbec4e3db) | 1,025.0 | 2 | Revised · 1.12 nmi |
+| [Dubai Canal 1 → Bulgari Hotel Yacht Club](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-d2220802b7d1) | 1,015.7 | 2 | Revised · 1.09 nmi |
+| [Palm Jumeirah Marina West → Atlantis The Palm Jetty](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-b49c885ed913) | 834.2 | 0 | No nearby checked water approach |
+| [Anantara World Islands Resort Jetty → Dubai Offshore Sailing Club](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-9d463c3eb8d8) | 768.4 | 4 | No nearby checked water approach |
+| [Atlantis The Palm Jetty → One&Only The Palm Jetty](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-9eb8c1a0d47f) | 612.8 | 1 | No nearby checked water approach |
+| [JBR The Walk Water Taxi Station → One&Only The Palm Jetty](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-d10689b7eb68) | 520.8 | 2 | No nearby checked water approach |
+| [JBR The Walk Water Taxi Station → Jumeirah Zabeel Saray Jetty](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-cc58074ae300) | 491.2 | 1 | No nearby checked water approach |
+| [W Dubai The Palm Jetty → Jumeirah Zabeel Saray Jetty](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-c4e06fd812db) | 463.3 | 0 | No nearby checked water approach |
+| [Dubai island Marina Slipway → Mina Rashid Cruise Terminal](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-b505925b95a3) | 280.4 | 1 | Revised distance needs review |
+| [Al Fahidi → Al Ghubaiba (Ferry + Water Bus + Abra)](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-05934d277a25) | 0.0 | 3 | Ambiguous water approach |
+| [Al Ghubaiba (Ferry + Water Bus + Abra) → Baniyas 1](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-136f9b2ba292) | 0.0 | 3 | Ambiguous water approach |
+| [Dubai Old Souq → Al Fahidi](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-b24d86f72f94) | 0.0 | 2 | Revised · 0.34 nmi |
+| [Marasi Business Bay Marina → Dubai Canal 1](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-5f9fdc2fe6ca) | 0.0 | 2 | No nearby checked water approach |
+| [Dubai Old Souq → Côte d'Azur Resort Marina (Heart of Europe)](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-342ac0379f02) | 0.0 | 1 | Ambiguous water approach |
+| [Dubai Old Souq → Sharjah Aquarium](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-3620b59cfdea) | 0.0 | 21 | No nearby checked water approach |
 
 ## Review method
 

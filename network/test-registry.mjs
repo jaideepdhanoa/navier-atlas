@@ -140,3 +140,12 @@ test('no editorial dependency, no private properties, no fabricated geography', 
   route.properties._quarantine = true;
   assert.equal(makeRegistry(data, groups, withBrief, [route]).cities.length, 1);
 });
+
+test('shared approach pins combine repeated routes and retain distinct nearby berths',async()=>{
+  const {candidatePorts}=await import('./registry.mjs');
+  const route={id:'a',from:'Pier',to:'Marina',path:[[55,25],[55,25.1]]};
+  const ports=candidatePorts([route,{id:'b',from:'Marina',to:'Pier',path:[[55,25.1],[55,25.00001]]},{id:'held'}]);
+  assert.equal(ports.size,3);
+  assert.deepEqual([...ports.get('55,25.1').routes],['a','b']);
+  assert.equal(ports.get('55,25').routes.size,1);
+});
