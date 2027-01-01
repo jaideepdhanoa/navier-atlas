@@ -90,6 +90,7 @@ node scripts/build.mjs --profile=public
 node scripts/build-site.mjs --profile=public
 node --test network/test-*.mjs
 node network/verify.mjs _dist
+node network/verify-loi.mjs _dist
 (cd tests/e2e && npx playwright install chromium && REAL_MAP=1 npx playwright test --config network.config.mjs)
 node scripts/preflight/preflight.mjs . --release
 ```

@@ -90,7 +90,7 @@ Each route opens its current record. The old land column measures total intersec
 | [Dubai Offshore Sailing Club → Dubai Canal 1](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-e4fadc30b34c) | 1,734.8 | 4 | No nearby checked water approach |
 | [Waldorf Astoria Dubai Palm Jumeirah Jetty → Atlantis The Palm Jetty](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-49024d4e708a) | 1,600.2 | 0 | Unresolved Palm bridge passage |
 | [Dubai Marina → Palm Jumeirah (Nakheel Mall / The Pointe)](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-e437a388ec3c) | 1,579.8 | 1 | Unresolved Palm bridge passage |
-| [Bulgari Yacht Club & Marina → La Mer / J1 Beach Jetty](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-faac84ea1206) | 1,471.3 | 5 | Revised · 2.91 nmi |
+| [Bulgari Yacht Club & Marina → La Mer / J1 Beach Jetty](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-faac84ea1206) | 1,471.3 | 5 | Revised · 2.91 nmi · Jumeirah Bay Island bridge review |
 | [The Floating Venice → Dubai Canal 1](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-b18d1de8318e) | 1,455.8 | 1 | Revised · 7.59 nmi |
 | [Dubai Offshore Sailing Club → Dubai Canal 1](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-a8f060b943c7) | 1,444.3 | 5 | No nearby checked water approach |
 | [Côte d'Azur Resort Marina → Anantara World Islands Resort Jetty](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-af9d261fd724) | 1,376.1 | 1 | Provisional pier · 3.34 nmi |
@@ -113,6 +113,21 @@ Each route opens its current record. The old land column measures total intersec
 | [Marasi Business Bay Marina → Dubai Canal 1](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-5f9fdc2fe6ca) | 0.0 | 2 | No nearby checked water approach |
 | [Dubai Old Souq → Côte d'Azur Resort Marina (Heart of Europe)](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-342ac0379f02) | 0.0 | 1 | Infinity Bridge passage unverified |
 | [Dubai Old Souq → Sharjah Aquarium](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-3620b59cfdea) | 0.0 | 21 | No nearby checked water approach |
+
+## Six links reassigned to Dubai
+
+These records were filed under neighboring emirates. Each has its own source ID, including two separate records for the same terminal pair. The 78.55 km baseline above covers the original 47 links only.
+
+| Record | Link | Why it is held |
+| --- | --- | --- |
+| [rn-7a908002fbcc](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-7a908002fbcc) | Cruise Terminal 3 - Port Rashid → Cruise Terminal 2 | No nearby checked water approach |
+| [rn-acb44be6514c](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-acb44be6514c) | Dubai Islands Marina → Cruise Terminal 3 - Port Rashid | No nearby checked water approach |
+| [rn-e2a8c0056092](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-e2a8c0056092) | Dubai Islands Marina → Cruise Terminal 3 - Port Rashid | No nearby checked water approach |
+| [rn-fecba89ce1bb](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-fecba89ce1bb) | Bulgari Hotel Yacht Club → Dubai Marine Beach Resort & Spa | No nearby checked water approach |
+| [rn-b9bd436ff8e7](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-b9bd436ff8e7) | Centara Mirage Beach Resort Dubai → Dubai Islands Marina | No nearby checked water approach |
+| [rn-6f36bd0bce18](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&route=rn-6f36bd0bce18) | The Floating Venice → Bulgari Hotel Yacht Club | Revised distance needs review |
+
+Of all 37 held Dubai links, 15 have both endpoint records in the local public point inventory, 13 have one and nine have neither. The review view highlights only those independently recorded points. A label in a route record alone cannot establish a boarding position.
 
 ## Review method
 
