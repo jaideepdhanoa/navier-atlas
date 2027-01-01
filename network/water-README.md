@@ -43,6 +43,12 @@ The other service corrections are in [refined.json](refined.json). Rebuild with 
 
 For the public candidates, `preliminary.mjs` emits versioned proposals. The final gate in `screen.mjs` checks the proposal hash, applies the independent mask and accepts replacements only with matching evidence. Dubai decisions take priority even if the first mask passed. A rejected result never falls back to a straight line. The separate 70 terminal trims and 79 detours use both GSHHS and OSM. Detours stay within a 300 m corridor with endpoints no more than 100 m from the source. They have no inherited economic record. These checks do not imply detailed pier or bridge coverage outside the reviewed areas.
 
+### Terminal and bridge review
+
+After the original coast and UAE adjustments, apply [named terminal evidence](service_recovery.py) and [harbor structures](service_structures.py) in order. Both replays require the original inputs and reject a changed terminal, water source or path. The first restores 13 records, all with provisional approaches. The second changes 21 paths around mapped piers, groynes and breakwaters. Its Boston input includes three outputs from the earlier coast review. The 10 m path search inset does not apply to the entire approach at an existing shared terminal. The closest observed clearance was 0.49 m beside a Seattle pier. This is a model limitation.
+
+[Dubai recovery](dubai_recovery.py) supplements the original Palm rules with [OSM bridge and terminal features](dubai_recovery.osm.json). For the two floating spans the geometry file retains the full model for comparison. Published services supply only separate checked pieces. Every route consumer must preserve that break. A planner can count possible links in the model, but must report continuous map coverage separately.
+
 ### Replay
 
 Use the [split WGS84 land polygons](https://osmdata.openstreetmap.de/data/land-polygons.html) dated 30 December 2026, 13:00 UTC. The archive SHA-256 is `f5fb2fd5b76f5aae35a413847a3a6ed953b9d98b94e6b9efc78946b3f784f43b`. Keep the matching .shp, .shx and .dbf together. `coastal.json` specifies the file digests. A different download is a new review. Do not replace the hashes without replaying and reviewing the changed paths. Keep downloads outside the repository.
@@ -53,10 +59,13 @@ python -B network/dubai_barriers.py
 python -B network/water.py --check --offline
 python -B network/refine.py --check --offline
 python -B network/uae_approaches.py --check --offline
+python -B network/service_recovery.py --check --offline
+python -B network/service_structures.py --check --offline
 python -B network/coastal.py "$NAV_COAST_SHP" --check
 python -B network/shore_trim.py "$NAV_COAST_SHP" --check
 python -B network/coast_detours.py "$NAV_COAST_SHP" --check
 python -B network/dubai_links.py --check --offline
+python -B network/dubai_recovery.py --check --offline --land "$NAV_COAST_SHP"
 NAV_WATER_TEST_TILES=1 python -B -m unittest discover -s network -p 'test_*.py'
 ```
 

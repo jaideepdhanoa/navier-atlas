@@ -6,9 +6,9 @@ The public explorer builds separately from scoped partner pages. The shared plan
 
 ## Coastal revision
 
-[Review the Palm](https://navier-atlas-lihjc5rtl-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=palm) · [Inspect all 47 original Dubai candidates](docs/ATLAS-SHORELINE-REVIEW.md). The current preview supersedes the initial one. The shared-terminal filter groups exact boarding points, including four checked links at Mina Rashid. The first water layer missed piers and the trunk shortcut. Through traffic now goes seaward. Only Atlantis routes use the western bridge opening. Its clearance remains unverified. Modelled times are unchanged.
+[Review the Palm](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=palm) · [Inspect all 47 original Dubai candidates](docs/ATLAS-SHORELINE-REVIEW.md). The current preview supersedes the initial one. The shared-terminal filter groups exact boarding points, including four checked links at Mina Rashid. The first water layer missed piers and the trunk shortcut. Through traffic now goes seaward. Only Atlantis routes use the western bridge opening. Its clearance remains unverified. Modelled times are unchanged.
 
-In the public output 153 of 193 service legs and 504 of 6,490 candidate records have a map path. Review the two provisional UAE piers, then the Al Marjan hold and the 40 withheld Dubai candidates. The source inventory remains intact. Global checks cover coastlines, with extra pier and Palm bridge checks in Dubai. The UI describes planning scenarios.
+[Revision e0eae41](https://github.com/jaideepdhanoa/navier-atlas/commit/e0eae4154edd073dc10ba7497491969f62740094) includes [harbor corrections](docs/ATLAS-HARBOR-REVIEW.md), the [Floating Bridge gap](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=bridge) and three provisional Dubai candidates. Across 193 service segments, 164 have continuous geometry, two stop on both sides of a bridge and 27 remain withheld. There are 507 mapped candidates, including 16 of 53 in the Dubai coastal set. Review [the remaining 37](https://navier-atlas-8x880j4w3-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&review=coast), confirm all provisional terminals and review assumptions on 52 legs with a distance change above 25% before using the model commercially. No sealed data changed.
 
 ## Release dependencies
 
@@ -16,7 +16,7 @@ The full production preflight failed on the starting data. This change does not 
 
 - Reconcile ROUTES, CLUSTERS and the DiDi input against the approved bundle and rerun the partition and content checks before resealing.
 - Resolve the four Blade featured-route linkage gaps plus the two distinct flagged New York routes repeated across six proposal checks. Reconcile the remaining 13 hub scope differences. Correcting the flat-market comparison resolved two false alarms for the five-city UAE group without expanding partner entitlements.
-- Review the five cluster assignments against the current live coverage register. Recheck Yango Ghana and Angola, whose source market definitions produced no resolved cities. Review the 19 advisory story findings separately from the new display checks.
-- The 16 partner frames passed the browser gate. Repeat this suite with the configured legacy basemap key. Local replay supports an explicit Chromium executable and checks the actual partner, phase and visible paths. Local legacy tiles may carry provider watermarks. The explorer uses a separate vector basemap. Complete public and authenticated smoke tests before the full production cut.
+- Review the five cluster assignments against the current live coverage register. Restore canonical Ghana and Angola source features. The two locked Yango pages use provisional city labels on existing points and no routes. Review the 19 advisory story findings separately from the new display checks.
+- Verify the 16 reference views on the final release revision, including the configured legacy basemap. The no-key option now uses OpenFreeMap vector tiles. The two location-only Yango pages need separate checks because the regular reference suite expects routes.
 
 The next run should start at checkpoint 3. Never deploy the repository root or promote the explorer-only preview over the full site.
