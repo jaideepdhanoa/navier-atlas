@@ -171,8 +171,7 @@ gated **per slug** while share deeplinks stay crawlable.
   `PARTNER_AUTH_ABU_DHABI_ITC`). Hyphens in the slug become underscores in the env key.
 - `PARTNER_AUTH_JSON` — optional bulk map, e.g. `{"grab":"…","uber":"…"}` (overridden by per-slug vars).
 
-If no password env is set for a slug, that partner path stays open (useful for local dev). Set at least
-one env before sharing a partner link externally.
+Only the 42 legacy partner paths listed in OPEN_IF_UNCONFIGURED may open without a password on hosted deployments. Passwords take precedence even on these paths. New partner paths and the directory require credentials outside explicit local development mode. Configure a password before distributing a restricted link.
 
 **Important:** Vercel **Deployment Protection** (SSO) is project-wide and runs *before* middleware. For
 `/cluster/` and `/city/` to stay public, turn **off** production Deployment Protection on this

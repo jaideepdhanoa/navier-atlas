@@ -111,6 +111,52 @@ export function generatePartnerAuthMiddleware(partnerSlugs) {
 import { next } from '@vercel/functions';
 
 const PARTNER_SLUGS = new Set(${JSON.stringify(slugs)});
+// Preserve only the explicitly unpassworded production links from the migration.
+// A configured password always wins. No new slug or hub is open by default.
+const OPEN_IF_UNCONFIGURED = new Set([
+  "airasia-move",
+  "amsterdam-gvb",
+  "auckland-ferries",
+  "bangkok-chao-phraya",
+  "blade",
+  "boston-mbta-ferry",
+  "brisbane-citycat",
+  "calmac",
+  "caribbean",
+  "centara-thailand",
+  "copenhagen-movia",
+  "dott",
+  "gothenburg-vasttrafik",
+  "grab-thailand",
+  "hamburg-hadag",
+  "hcmc-saigon-waterbus",
+  "helsinki-hsl",
+  "istanbul-sehir-hatlari",
+  "kochi-water-metro",
+  "kolkata-wbtc",
+  "line-man-wongnai",
+  "lisbon-transtejo",
+  "manila-pasig-ferry",
+  "marti",
+  "mersey-ferries",
+  "minor-hotels",
+  "mumbai-mmb",
+  "naver",
+  "ocean-whisperer",
+  "oslo-ruter",
+  "rio-ccr-barcas",
+  "rotterdam-mrdh",
+  "seoul-hangang-bus",
+  "sf-bay-ferry",
+  "stockholm-waxholm",
+  "swing",
+  "toronto-island-ferry",
+  "uber-india",
+  "vancouver-seabus",
+  "venice-actv",
+  "voi",
+  "wellington-metlink"
+]);
 const HUB_SESSION_SLUG = '__partners_hub__';
 const INVEST_SESSION_SLUG = '__invest__';
 const TEASER_SESSION_SLUG = '__teaser__';
@@ -305,7 +351,7 @@ function unauthorized(realm) {
 }
 
 async function gate(request, slug, password, realm) {
-  if (!password) return next();
+  if (!password) return (OPEN_IF_UNCONFIGURED.has(slug) || process.env.NODE_ENV === 'development') ? next() : unauthorized(realm);
   if (await hasValidSession(request, slug, password)) return next();
   const creds = parseBasicAuth(request.headers.get('authorization'));
   if (creds && creds.pass === password) {

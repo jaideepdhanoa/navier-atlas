@@ -13,7 +13,7 @@ export function cartoKeyBootstrapScript() {
   if (!key) {
     if (!warned) {
       warned = true;
-      console.warn('CARTO_BASEMAP_KEY unset — CARTO tiles will watermark / 401');
+      console.warn('CARTO_BASEMAP_KEY unset — Atlas and employer maps use OpenFreeMap. Check other CARTO embeds separately.');
     }
     return '';
   }

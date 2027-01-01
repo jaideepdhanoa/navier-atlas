@@ -7,7 +7,8 @@ import { execSync } from 'node:child_process';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = fileURLToPath(new URL('../../', import.meta.url)); // repo root (tests/e2e/ → ../../)
+const repo = fileURLToPath(new URL('../../', import.meta.url)); // repo root (tests/e2e/ → ../../)
+const ROOT = process.env.EXPLORER_DIR ? normalize((process.env.EXPLORER_DIR.startsWith("/") ? process.env.EXPLORER_DIR : join(repo, process.env.EXPLORER_DIR)) + sep) : repo;
 const PORT = Number(process.env.PORT || 4173);
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
@@ -17,7 +18,7 @@ const TYPES = {
 };
 
 // atlas-data.js is a generated artifact (gitignored, built from data-clean/ + partner-pitch/).
-if (!existsSync(join(ROOT, 'atlas-data.js'))) {
+if (!process.env.EXPLORER_DIR && !existsSync(join(ROOT, 'atlas-data.js'))) {
   console.log('[serve] atlas-data.js missing — building …');
   execSync('node scripts/build.mjs', { cwd: ROOT, stdio: 'inherit' });
 }
@@ -25,7 +26,8 @@ if (!existsSync(join(ROOT, 'atlas-data.js'))) {
 http.createServer(async (req, res) => {
   try {
     let p = decodeURIComponent((req.url || '/').split('?')[0]);
-    if (p === '/' || p === '') p = '/index.html';
+    if (p.endsWith('/')) p += 'index.html';
+    else if (!extname(p) && process.env.EXPLORER_DIR) p += '/index.html';
     const full = normalize(join(ROOT, p));
     if (full !== ROOT.replace(/[\\/]$/, '') && !full.startsWith(ROOT)) { // path-traversal guard
       res.writeHead(403); return res.end('forbidden');
@@ -36,4 +38,4 @@ http.createServer(async (req, res) => {
   } catch {
     res.writeHead(404); res.end('not found');
   }
-}).listen(PORT, () => console.log(`[serve] http://localhost:${PORT}  (root: ${ROOT})`));
+}).listen(PORT,'127.0.0.1', () => console.log(`[serve] http://localhost:${PORT}  (root: ${ROOT})`));

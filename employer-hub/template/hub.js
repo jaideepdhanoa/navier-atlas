@@ -3,6 +3,8 @@
  * Expects window.EMPLOYER_HUB_DATA (normalized hub.json).
  * Calculator profiles: bay_productivity | nyc_parking_toll
  */
+import { makeNetwork, planTrip } from './planner.mjs';
+
 (function () {
   const DATA = window.EMPLOYER_HUB_DATA;
   if (!DATA) {
@@ -50,44 +52,26 @@
     if (c == null || c === '') return true;
     return c === activeCluster;
   }
-  function stopVisible(s) {
-    if (!s) return false;
-    if (s.exec_only) return false; // never on public employer map
-    if (!inActiveCluster(s)) return false;
-    if (s.seasonal || (s.tag && /seasonal/i.test(String(s.tag)))) {
-      // Seasonal stops still require phase + seasonal toggle when line is seasonal
-      if (s.seasonal && !showSeasonal && (s.phase || 1) > 1) {
-        // fall through: phase gate may still show if phase allows and not line-seasonal-only
-      }
-    }
-    if (s.seasonal && !showSeasonal) return false;
-    return (s.phase || 1) <= activePhase;
+  // The map, the terminal menus, the coverage count and the journey planner all
+  // consume the same phase and cluster, including any retired short turns.
+  let service, activeStops, activeLines, activeSegments;
+  function updateService() {
+    service = makeNetwork({
+      ...DATA, stops: stops.filter(inActiveCluster), lines: lines.filter(inActiveCluster),
+    }, { phase: activePhase, seasonal: showSeasonal });
+    activeStops = new Map(service.stops.map(s => [s.key, s]));
+    activeLines = new Map(service.lines.map(l => [l.id, l]));
+    activeSegments = new Set(service.lines.flatMap(l => l.segments.map(s => s.id)));
   }
-  function segmentVisible(seg, line) {
-    if (!seg || !line) return false;
-    if (line.exec_only) return false;
-    if (!inActiveCluster(line)) return false;
-    if (line.seasonal || line.type === 'seasonal') {
-      if (!showSeasonal) return false;
-    }
-    const ph = seg.phase != null ? seg.phase : (line.phase || 1);
-    if (ph > activePhase) return false;
-    // phase_max: hide short-turn / alternate segments once later build-out is live
-    if (seg.phase_max != null && activePhase > seg.phase_max) return false;
-    return true;
-  }
-  function lineVisible(l) {
-    if (!l) return false;
-    if (l.exec_only) return false;
-    if (!inActiveCluster(l)) return false;
-    if (l.seasonal || l.type === 'seasonal') return showSeasonal;
-    // Show line if it has any segment live at this phase (not only line.phase)
-    const segs = l.segments || [];
-    if (segs.length) return segs.some((seg) => segmentVisible(seg, l));
-    return (l.phase || 1) <= activePhase;
-  }
+  updateService();
+  function stopVisible(s) { return s && activeStops.has(s.key); }
+  function segmentVisible(seg) { return activeSegments.has(seg.id); }
   function visibleStops() { return stops.filter(stopVisible); }
-  function visibleLines() { return lines.filter(lineVisible); }
+  function visibleLines() { return lines.filter(l => activeLines.has(l.id)); }
+  function mapped(seg) {
+    return seg.water_checked === true && !seg.schematic &&
+      (seg.water_parts?.length === 2 || seg.water_path?.length >= 2);
+  }
   function typeBadge(t) {
     const x = t || 'trunk';
     return `<span class="type-badge type-${x}">${x}</span>`;
@@ -523,6 +507,10 @@
 
   function setOfficeStop(anchorKey) {
     if (!anchorKey || !nodesByKey[anchorKey]) return;
+    if (!activeStops.has(anchorKey)) {
+      setText('map-detail', 'Choose a phase or network that includes this terminal.');
+      return;
+    }
     // Prefill LOI + trip To
     const fStop = document.getElementById('f-stop');
     if (fStop) fStop.value = anchorKey;
@@ -536,7 +524,7 @@
     } else {
       const detail = document.getElementById('map-detail');
       const n = nodesByKey[anchorKey];
-      const reach = highlightKeys ? highlightKeys.size : 0;
+      const reach = highlightKeys ? Math.max(0, highlightKeys.size - 1) : 0;
       if (detail && n) {
         detail.innerHTML = `<strong>${n.label}</strong> <span class="tag-pill">Your office</span>
           <div style="margin-top:6px">${reach} origin station${reach === 1 ? '' : 's'} can reach you on the current phase (including transfers).</div>
@@ -548,28 +536,10 @@
   }
 
   function highlightCatchment(anchorKey) {
-    const g = {};
-    visibleLines().forEach((ln) => {
-      (ln.segments || []).forEach((seg) => {
-        if (!segmentVisible(seg, ln)) return;
-        g[seg.from] = g[seg.from] || new Set();
-        g[seg.to] = g[seg.to] || new Set();
-        g[seg.from].add(seg.to);
-        g[seg.to].add(seg.from);
-      });
-    });
-    const seen = new Set([anchorKey]);
-    const q = [anchorKey];
-    while (q.length) {
-      const n = q.shift();
-      (g[n] || []).forEach((nb) => {
-        if (!seen.has(nb)) {
-          seen.add(nb);
-          q.push(nb);
-        }
-      });
+    highlightKeys = new Set([anchorKey]);
+    for (const { key } of service.stops) {
+      if (planTrip(service, key, anchorKey)) highlightKeys.add(key);
     }
-    highlightKeys = seen;
     // Don't wipe trip via full refresh — rebuild layers only
     renderLineList();
     renderStopList();
@@ -611,6 +581,11 @@
   }
 
   function refreshNetworkUI() {
+    const selection = activeTrip;
+    clearTripUI();
+    highlightKeys = null;
+    updateService();
+    setText('map-detail', copy.map_detail_empty || 'Pick two terminals or select a line or stop.');
     applyCameraForPhase({ skipFit: true });
     renderLineList();
     renderStopList();
@@ -618,22 +593,12 @@
     rebuildMapLayers();
     populateTripSelects();
     renderCatchment();
-    if (activeTrip && activeTrip.from && activeTrip.to) {
-      runTripPlanner(activeTrip.from, activeTrip.to);
+    if (selection && activeStops.has(selection.from) && activeStops.has(selection.to)) {
+      runTripPlanner(selection.from, selection.to);
     }
   }
 
   // —— Trip planner (from → to) ——
-  function isTransferHub(stop) {
-    if (!stop) return false;
-    if ((stop.hub_rank || 99) <= 2) return true;
-    return (stop.role || '').includes('interchange');
-  }
-  function waterMinutes(seg) {
-    if (seg.water_min != null) return Number(seg.water_min);
-    if (seg.distance_nm != null) return Math.max(4, Math.round((seg.distance_nm / 30) * 60));
-    return 10;
-  }
   function driveMinutes(fromKey, toKey) {
     const mat = tripCfg.drive_am_peak || {};
     const k = fromKey + '|' + toKey;
@@ -651,203 +616,49 @@
     const miles = 2 * R * Math.asin(Math.sqrt(x));
     return Math.max(15, Math.round((miles / 18) * 60 + 15));
   }
-  function orientedCoords(seg, fromKey) {
-    const c = (seg.water_path && seg.water_path.length) ? seg.water_path.slice() : null;
-    if (!c) {
-      const a = nodesByKey[fromKey];
-      const b = nodesByKey[fromKey === seg.from ? seg.to : seg.from];
-      if (a && b) return [[a.lng, a.lat], [b.lng, b.lat]];
-      return [];
-    }
-    // Ensure coords run from fromKey toward the other end
-    if (fromKey === seg.to) return c.reverse();
-    return c;
-  }
-  /** Segments available on the full planned network (for trip routing — ignore map phase filter). */
-  function segmentInTripGraph(seg, line) {
-    if (!seg || !line || line.exec_only) return false;
-    if (!inActiveCluster(line)) return false;
-    if (line.seasonal || line.type === 'seasonal') {
-      if (!showSeasonal) return false;
-    }
-    // Exclude early short-turns that disappear once the full spine exists
-    if (seg.phase_max != null && seg.phase_max < 3) return false;
-    return true;
-  }
   function stopPhaseLabel(stop) {
-    const ph = Math.min(3, Math.max(1, stop.phase || 1));
-    if (ph <= 1) return '';
-    // Customer-facing availability (same labels as map control, not "later phase")
-    const label = phaseLabels[ph - 1] || '';
-    return label ? ` · ${label}` : '';
-  }
-  function tripRequiredPhase(chain) {
-    let maxPh = 1;
-    chain.forEach((rec) => {
-      const seg = rec.edge.seg;
-      const line = rec.edge.line;
-      const ph = seg.phase != null ? seg.phase : (line.phase || 1);
-      if (ph > maxPh) maxPh = ph;
-    });
-    return maxPh;
+    const ph = stop.phase || 1;
+    const label = phaseLabels[ph - 1];
+    return ph > 1 && label ? ' · ' + label : '';
   }
 
-  /** Dijkstra on state (stop|lineId). Always routes on full planned network. */
   function findTrip(fromKey, toKey) {
-    if (!fromKey || !toKey || fromKey === toKey) return null;
-    const transferMin = tripCfg.transfer_min != null ? tripCfg.transfer_min : 8;
-    const maxXfer = tripCfg.max_transfers != null ? tripCfg.max_transfers : 2;
-
-    // Full network graph — employers pick any terminal pair; map phase is visual only
-    const edgesByStop = {};
-    const addE = (k, e) => {
-      if (!edgesByStop[k]) edgesByStop[k] = [];
-      edgesByStop[k].push(e);
-    };
-    lines.forEach((line) => {
-      if (line.exec_only) return;
-      (line.segments || []).forEach((seg) => {
-        if (!segmentInTripGraph(seg, line)) return;
-        if (!nodesByKey[seg.from] || !nodesByKey[seg.to]) return;
-        const w = waterMinutes(seg);
-        addE(seg.from, {
-          to: seg.to, from: seg.from, waterMin: w, seg, line,
-        });
-        addE(seg.to, {
-          to: seg.from, from: seg.to, waterMin: w, seg, line,
-        });
-      });
-    });
-    if (!edgesByStop[fromKey]) return null;
-
-    // state: stop + '\t' + lineId
-    const start = fromKey + '\t';
-    const dist = new Map([[start, 0]]);
-    const parent = new Map(); // state -> { prevState, edge, didTransfer }
-    const pq = [[0, start]];
-    const pop = () => {
-      let bi = 0;
-      for (let i = 1; i < pq.length; i++) if (pq[i][0] < pq[bi][0]) bi = i;
-      return pq.splice(bi, 1)[0];
-    };
-    let endState = null;
-    while (pq.length) {
-      const [d, st] = pop();
-      if (d !== dist.get(st)) continue;
-      const tab = st.indexOf('\t');
-      const stop = st.slice(0, tab);
-      const lineId = st.slice(tab + 1);
-      if (stop === toKey) {
-        endState = st;
-        break;
-      }
-      const outs = edgesByStop[stop] || [];
-      for (const e of outs) {
-        let cost = e.waterMin;
-        let didTransfer = false;
-        if (lineId && lineId !== e.line.id) {
-          if (!isTransferHub(nodesByKey[stop])) continue;
-          // count transfers along path
-          let xfers = 0;
-          let walk = st;
-          while (parent.has(walk)) {
-            if (parent.get(walk).didTransfer) xfers++;
-            walk = parent.get(walk).prevState;
-          }
-          if (xfers >= maxXfer) continue;
-          cost += transferMin;
-          didTransfer = true;
-        }
-        const ns = e.to + '\t' + e.line.id;
-        const nd = d + cost;
-        if (nd < (dist.get(ns) ?? Infinity)) {
-          dist.set(ns, nd);
-          parent.set(ns, { prevState: st, edge: e, didTransfer, fromStop: stop });
-          pq.push([nd, ns]);
-        }
-      }
-    }
-    if (!endState) return null;
-
-    // Reconstruct edge list from start to end
-    const chain = [];
-    let cur = endState;
-    while (parent.has(cur)) {
-      chain.push(parent.get(cur));
-      cur = parent.get(cur).prevState;
-    }
-    chain.reverse();
-
-    const transferMinUse = transferMin;
-    const steps = [];
-    const allCoords = [];
-    let waterTotal = 0;
-    let transferTotal = 0;
-    let transfers = 0;
-    let i = 0;
-    while (i < chain.length) {
-      const rec = chain[i];
-      if (rec.didTransfer) {
-        transfers++;
-        transferTotal += transferMinUse;
+    const trip = planTrip(service, fromKey, toKey);
+    if (!trip) return null;
+    const steps = [], paths = [];
+    let requiredPhase = 1;
+    for (const leg of trip.legs) {
+      const line = lines.find(l => l.id === leg.lineId);
+      const segments = leg.segmentIds.map(id => line.segments.find(s => s.id === id));
+      if (steps.length) {
         steps.push({
-          kind: 'transfer',
-          stopKey: rec.fromStop,
-          label: nodesByKey[rec.fromStop]?.label || rec.fromStop,
-          mins: transferMinUse,
-          toLine: rec.edge.line.name,
-          toColor: rec.edge.line.color || '#e0cb8f',
+          kind: 'transfer', stopKey: leg.from, label: nodesByKey[leg.from].label,
+          mins: service.transferMinutes, toLine: line.name, toColor: line.color,
         });
       }
-      const lid = rec.edge.line.id;
-      let j = i + 1;
-      while (j < chain.length && !chain[j].didTransfer && chain[j].edge.line.id === lid) j++;
-      let w = 0;
-      let constrained = false;
-      const coords = [];
-      for (let k = i; k < j; k++) {
-        w += chain[k].edge.waterMin;
-        if (chain[k].edge.seg && chain[k].edge.seg.speed_constrained) constrained = true;
-        const c = orientedCoords(chain[k].edge.seg, chain[k].fromStop);
-        if (!c.length) continue;
-        if (!coords.length) coords.push(...c);
-        else coords.push(...c.slice(1));
+      for (const segment of segments) {
+        requiredPhase = Math.max(requiredPhase, line.phase || 1, segment.phase || 1,
+          nodesByKey[segment.from].phase || 1, nodesByKey[segment.to].phase || 1);
+        // Paths stay separate even where a terminal or a segment is missing.
+        if (mapped(segment)) paths.push(...(segment.water_parts || [segment.water_path]));
       }
-      const fromFixed = chain[i].fromStop;
-      const toFixed = chain[j - 1].edge.to;
-      waterTotal += w;
-      if (coords.length) allCoords.push(...coords);
       steps.push({
-        kind: 'water',
-        fromKey: fromFixed,
-        toKey: toFixed,
-        fromLabel: nodesByKey[fromFixed]?.label || fromFixed,
-        toLabel: nodesByKey[toFixed]?.label || toFixed,
-        lineId: lid,
-        lineName: rec.edge.line.name,
-        lineColor: rec.edge.line.color || '#e0cb8f',
-        mins: w,
-        speedConstrained: constrained,
-        pathCoords: coords,
+        kind: 'water', fromKey: leg.from, toKey: leg.to, fromLabel: nodesByKey[leg.from].label,
+        toLabel: nodesByKey[leg.to].label, lineId: line.id, lineName: line.name,
+        lineColor: line.color, mins: leg.minutes, schematic: segments.some(s => !mapped(s)),
+        speedConstrained: segments.some(s => s.speed_constrained),
+        terminalReview: segments.some(s => s.terminal_review),
+        gap: segments.some(s => s.water_parts),
+        revisedDistance: segments.some(s => s.distance_review),
+        bridgeReview: [...new Set(segments.map(s => s.bridge_review).filter(Boolean))].join(' · '),
       });
-      i = j;
     }
-    const requiredPhase = tripRequiredPhase(chain);
-    const anyConstrained = steps.some((s) => s.kind === 'water' && s.speedConstrained);
     return {
-      from: fromKey,
-      to: toKey,
-      fromLabel: nodesByKey[fromKey]?.label || fromKey,
-      toLabel: nodesByKey[toKey]?.label || toKey,
-      steps,
-      waterTotal,
-      transferTotal,
-      transfers,
-      totalNavier: waterTotal + transferTotal,
-      pathCoords: allCoords,
-      requiredPhase,
-      requiredPhaseLabel: phaseLabels[requiredPhase - 1] || null,
-      speedConstrained: anyConstrained,
+      from: fromKey, to: toKey, fromLabel: nodesByKey[fromKey].label, toLabel: nodesByKey[toKey].label,
+      steps, paths, requiredPhase, requiredPhaseLabel: phaseLabels[requiredPhase - 1],
+      transfers: trip.transfers, transferTotal: trip.transferMinutes, totalNavier: trip.minutes,
+      timingPending: steps.some(s => s.terminalReview || s.gap || s.revisedDistance || s.schematic),
+      waterTotal: trip.minutes - trip.transferMinutes, schematic: steps.some(s => s.schematic),
     };
   }
 
@@ -861,6 +672,8 @@
       res.innerHTML = '';
     }
     if (clr) clr.hidden = true;
+    const calcHint = document.getElementById('calc-trip-hint');
+    if (calcHint) calcHint.hidden = true;
     removeTripMapLayers();
     if (map && map.isStyleLoaded()) {
       visibleLines().forEach((line) => {
@@ -877,15 +690,14 @@
       return;
     }
     const drive = driveMin != null ? driveMin : driveMinutes(trip.from, trip.to);
-    // Always capture model minutes — drive times are also estimates; don't blank Navier in LOI.
-    const navierPart = '~' + Math.round(trip.totalNavier) + ' min Navier';
+    const navierPart = trip.timingPending ? 'Timing under review' : '~' + Math.round(trip.totalNavier) + ' min Navier';
     lastTripSnapshot = {
       tripFrom: trip.from,
       tripFromLabel: trip.fromLabel,
       tripTo: trip.to,
       tripToLabel: trip.toLabel,
-      tripNavierMin: String(Math.round(trip.totalNavier)),
-      tripDriveMin: drive != null ? String(Math.round(drive)) : '',
+      tripNavierMin: trip.timingPending ? '' : String(Math.round(trip.totalNavier)),
+      tripDriveMin: !trip.timingPending && drive != null ? String(Math.round(drive)) : '',
       tripTransfers: String(trip.transfers || 0),
       tripSummary:
         trip.fromLabel +
@@ -893,7 +705,7 @@
         trip.toLabel +
         ' · ' +
         navierPart +
-        (drive != null ? ' vs ~' + Math.round(drive) + ' min drive' : '') +
+        (!trip.timingPending && drive != null ? ' vs ~' + Math.round(drive) + ' min drive' : '') +
         (trip.transfers ? ' · ' + trip.transfers + ' transfer(s)' : ' · direct'),
     };
   }
@@ -907,18 +719,23 @@
     });
   }
   function paintTripOnMap(trip) {
-    if (!map || !map.isStyleLoaded() || !trip) return;
+    if (!map || !trip) return;
     removeTripMapLayers();
+    if (!map.isStyleLoaded()) {
+      map.once('idle', () => {
+        if (activeTrip?.path === trip && !map.getLayer('trip-endpoints')) paintTripOnMap(trip);
+      });
+      return;
+    }
     visibleLines().forEach((line) => {
       if (!map.getLayer('line-' + line.id)) return;
       map.setPaintProperty('line-' + line.id, 'line-opacity', 0.14);
       map.setPaintProperty('line-glow-' + line.id, 'line-opacity', 0.05);
     });
-    const coords = (trip.pathCoords || []).filter((c) => Array.isArray(c) && c.length >= 2);
-    if (coords.length >= 2) {
+    if (trip.paths.length) {
       map.addSource('trip-path', {
-        type: 'geojson',
-        data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } },
+        type: 'geojson', tolerance: 0, maxzoom: 18,
+        data: { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: trip.paths } },
       });
       map.addLayer({
         id: 'trip-path-glow', type: 'line', source: 'trip-path',
@@ -930,15 +747,6 @@
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-color': '#f0e2b0', 'line-width': 4.5, 'line-opacity': 0.98 },
       });
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      coords.forEach(([x, y]) => {
-        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-        minY = Math.min(minY, y); maxY = Math.max(maxY, y);
-      });
-      map.fitBounds([[minX, minY], [maxX, maxY]], {
-        padding: { top: 70, bottom: 70, left: 56, right: 56 },
-        duration: 700, maxZoom: 12.2,
-      });
     }
     const feats = [];
     const a = nodesByKey[trip.from];
@@ -949,6 +757,9 @@
       const n = nodesByKey[s.stopKey];
       if (n) feats.push({ type: 'Feature', properties: { role: 'xfer' }, geometry: { type: 'Point', coordinates: [n.lng, n.lat] } });
     });
+    const bounds = new maplibregl.LngLatBounds();
+    for (const point of [...trip.paths.flat(), ...feats.map(f => f.geometry.coordinates)]) bounds.extend(point);
+    map.fitBounds(bounds, { padding: 56, duration: 700, maxZoom: 12.2 });
     map.addSource('trip-endpoints', { type: 'geojson', data: { type: 'FeatureCollection', features: feats } });
     map.addLayer({
       id: 'trip-endpoints', type: 'circle', source: 'trip-endpoints',
@@ -970,8 +781,7 @@
       if (clr) clr.hidden = false;
       return;
     }
-    // Drive times are also estimates — always show Navier model minutes so sales can compare.
-    const save = driveMin != null ? driveMin - trip.totalNavier : null;
+    const save = !trip.timingPending && driveMin != null ? driveMin - trip.totalNavier : null;
     const saveHtml =
       save != null && save > 0
         ? `<div class="trip-save">Save ~${Math.round(save)} min vs driving this trip</div>`
@@ -1000,22 +810,26 @@
         return `<div class="trip-step">
           <span class="n">${idx + 1}</span>
           <div><strong>${s.fromLabel} → ${s.toLabel}</strong>
-            <div style="margin-top:3px;font-size:12px;color:var(--text-2)"><span class="line-dot" style="background:${s.lineColor}"></span>${s.lineName}</div>
+            <div style="margin-top:3px;font-size:12px;color:var(--text-2)"><span class="line-dot" style="background:${s.lineColor}"></span>${s.lineName}${s.schematic ? ' · Part or all of this leg is unmapped' : ''}</div>
           </div>
-          <span class="mins">~${Math.round(s.mins)} min</span>
+          <span class="mins">${trip.timingPending ? 'Pending' : '~' + Math.round(s.mins) + ' min'}</span>
         </div>`;
       })
       .join('');
-    const navierTotal = `<div class="v">~${Math.round(trip.totalNavier)} min</div>
+    const navierTotal = trip.timingPending ? '<div class="hint">Timing under review</div>' : `<div class="v">~${Math.round(trip.totalNavier)} min</div>
           <div class="hint">Water ~${Math.round(trip.waterTotal)} min${trip.transferTotal ? ` + transfer ~${trip.transferTotal} min` : ''}</div>`;
     res.hidden = false;
     res.innerHTML = `
       <div class="trip-title">${trip.fromLabel} → ${trip.toLabel}</div>
       <p class="trip-sub">${xferNote}</p>
       ${phaseNote}
+      ${trip.steps.some(s => s.terminalReview) ? '<p class="trip-phase-note">Indicative pier · boarding location unconfirmed</p>' : ''}
+      ${[...new Set(trip.steps.map(s => s.bridgeReview).filter(Boolean))].map(note => '<p class="trip-phase-note">' + note + '</p>').join('')}
+      ${trip.steps.some(s => s.revisedDistance && !s.gap) ? '<p class="trip-phase-note">A mapped leg differs from the planned distance by more than 25%.</p>' : ''}
+      ${trip.schematic ? '<p class="trip-phase-note">Schematic itinerary. Only checked sections appear on the map.</p>' : ''}
       <div class="trip-compare">
         <div class="trip-stat">
-          <div class="k">Navier</div>
+          <div class="k">Navier · modelled time</div>
           ${navierTotal}
         </div>
         <div class="trip-stat">
@@ -1027,9 +841,7 @@
       ${saveHtml}
       <div class="trip-steps">${stepsHtml}</div>
       <p class="trip-caveat">${tripCfg.caveat || 'Indicative planning times, not a published timetable.'}</p>
-      <div class="trip-actions">
-        <button type="button" class="btn btn-primary btn-sm" id="trip-use-to">Use destination in LOI</button>
-      </div>`;
+      ${MAP_ONLY ? '' : '<div class="trip-actions"><button type="button" class="btn btn-primary btn-sm" id="trip-use-to">Use destination in LOI</button></div>'}`;
     if (clr) clr.hidden = false;
     document.getElementById('trip-use-to')?.addEventListener('click', () => {
       const sel = document.getElementById('f-stop');
@@ -1067,11 +879,11 @@
           trip.requiredPhase > 1 && trip.requiredPhaseLabel
             ? ` · ${trip.requiredPhaseLabel}`
             : '';
-        const timeBit = `~${Math.round(trip.totalNavier)} min on Navier`;
+        const timeBit = trip.timingPending ? 'Timing under review' : `~${Math.round(trip.totalNavier)} min on Navier`;
         detail.innerHTML = `<strong>Your ride</strong>
           <div style="margin-top:6px">${trip.fromLabel} → ${trip.toLabel} · ${timeBit}${
-            drive != null ? ` vs ~${drive} min drive` : ''
-          }${phaseBit}</div>`;
+            !trip.timingPending && drive != null ? ` vs ~${drive} min drive` : ''
+          }${phaseBit}${trip.schematic ? ' · Schematic itinerary' : ''}</div>`;
       }
       // Prefill LOI office + calc from this trip
       const fStop = document.getElementById('f-stop');
@@ -1080,24 +892,18 @@
       if (lineStep && document.getElementById('f-line')) {
         document.getElementById('f-line').value = lineStep.lineId || '';
       }
-      applyTripToCalculator(trip, drive);
+      if (!trip.timingPending) applyTripToCalculator(trip, drive);
+      else {
+        const hint = document.getElementById('calc-trip-hint');
+        if (hint) { hint.hidden = false; hint.textContent = 'Timing under review. The calculator retains its prior inputs.'; }
+      }
       showStickyCta();
       return;
     }
-    // No path on full planned network (disconnected stops)
+    clearTripUI();
     activeTrip = { from: fromKey, to: toKey, path: null };
-    lastTripSnapshot = null;
-    removeTripMapLayers();
-    const res = document.getElementById('trip-result');
-    const clr = document.getElementById('trip-clear');
-    if (res) {
-      res.hidden = false;
-      res.innerHTML = `<p class="trip-caveat">${
-        tripCfg.no_path_full ||
-        'No water connection between these terminals on the planned network yet.'
-      }</p>`;
-    }
-    if (clr) clr.hidden = false;
+    setText('map-detail', 'These terminals have no permitted connection in this phase.');
+    renderTripResult(null, null);
   }
   function populateTripSelects() {
     const fromSel = document.getElementById('trip-from');
@@ -1105,14 +911,7 @@
     if (!fromSel || !toSel) return;
     const prevFrom = fromSel.value;
     const prevTo = toSel.value;
-    // All public terminals; label with map-control availability (At launch / + Phase 2 / Full network)
-    const opts = stops
-      .filter((n) => !n.exec_only)
-      .filter((n) => {
-        if (n.seasonal) return showSeasonal;
-        return true;
-      })
-      .slice()
+    const opts = visibleStops()
       .sort((a, b) => {
         const pa = a.phase || 1;
         const pb = b.phase || 1;
@@ -1130,8 +929,8 @@
     };
     fill(fromSel, 'From terminal…');
     fill(toSel, 'To terminal…');
-    if (prevFrom) fromSel.value = prevFrom;
-    if (prevTo) toSel.value = prevTo;
+    if (activeStops.has(prevFrom)) fromSel.value = prevFrom;
+    if (activeStops.has(prevTo)) toSel.value = prevTo;
   }
   function initTripFinder() {
     const wrap = document.getElementById('trip-finder');
@@ -1176,6 +975,10 @@
     } else if (hash.startsWith('stop=')) {
       deepTo = deepTo || hash.slice(5);
     }
+    if ((deepFrom && !activeStops.has(deepFrom)) || (deepTo && !activeStops.has(deepTo))) {
+      setText('map-detail', 'A terminal is outside this phase or network. Select the matching network and phase to plan the trip.');
+      return;
+    }
     if (deepTo && nodesByKey[deepTo]) {
       toSel.value = deepTo;
       const fStop = document.getElementById('f-stop');
@@ -1183,9 +986,9 @@
     }
     if (deepFrom && nodesByKey[deepFrom]) fromSel.value = deepFrom;
     if (deepFrom && deepTo && nodesByKey[deepFrom] && nodesByKey[deepTo]) {
-      setTimeout(() => runTripPlanner(deepFrom, deepTo), 700);
+      runTripPlanner(deepFrom, deepTo);
     } else if (deepTo && nodesByKey[deepTo] && !deepFrom) {
-      setTimeout(() => setOfficeStop(deepTo), 700);
+      setOfficeStop(deepTo);
     }
   }
 
@@ -1197,9 +1000,26 @@
     visibleLines().forEach((line) => {
       const s = document.createElement('span');
       const sun = (line.seasonal || line.type === 'seasonal') ? ' ☀' : '';
+      if (!line.segments.some(seg => segmentVisible(seg) && mapped(seg))) return;
       s.innerHTML = `<i style="background:${line.color}"></i>${line.id}${sun}`;
       legend.appendChild(s);
     });
+    if (service.lines.some(line => line.segments.some(s => s.terminal_review))) {
+      const note = document.createElement('span');
+      note.textContent = 'Indicative pier · boarding location unconfirmed';
+      legend.appendChild(note);
+    }
+    if (service.lines.some(line => line.segments.some(s => s.bridge_review))) {
+      const note = document.createElement('span');
+      note.textContent = 'Bridge clearance unverified. Select a line for details.';
+      legend.appendChild(note);
+    }
+    const gaps = service.lines.flatMap(l => l.segments).filter(s => s.schematic).length;
+    if (gaps) {
+      const note = document.createElement('span');
+      note.textContent = gaps === 1 ? '1 section unmapped' : gaps + ' sections unmapped';
+      legend.appendChild(note);
+    }
   }
   renderLegend();
 
@@ -1703,8 +1523,19 @@
     } catch (_) {}
     if (opts.skipFit) return;
   }
+  let pendingRebuild = false;
   function rebuildMapLayers() {
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map) return;
+    if (!map.isStyleLoaded()) {
+      if (!pendingRebuild) {
+        pendingRebuild = true;
+        map.once('idle', () => {
+          pendingRebuild = false;
+          rebuildMapLayers();
+        });
+      }
+      return;
+    }
     // remove prior line layers/sources
     lines.forEach((line) => {
       ['line-glow-' + line.id, 'line-' + line.id].forEach((id) => {
@@ -1718,35 +1549,16 @@
     if (map.getLayer('stops-hub')) map.removeLayer('stops-hub');
     if (map.getSource('stops')) map.removeSource('stops');
 
-    const allCoords = [];
-    function lineGeometry(waterPath) {
-      if (!waterPath || !waterPath.length) return null;
-      const multi = Array.isArray(waterPath[0]) && Array.isArray(waterPath[0][0]);
-      if (multi) {
-        waterPath.forEach((part) => part.forEach((c) => allCoords.push(c)));
-        return { type: 'MultiLineString', coordinates: waterPath };
-      }
-      waterPath.forEach((c) => allCoords.push(c));
-      return { type: 'LineString', coordinates: waterPath };
-    }
-
+    const allCoords = visibleStops().map(s => [s.lng, s.lat]);
     visibleLines().forEach((line) => {
-      // Prefer per-segment water_path (authoritative); fall back to line.water_path
-      const segs = (line.segments || []).filter((seg) => segmentVisible(seg, line));
-      let parts = segs.map((seg) => seg.water_path).filter((p) => p && p.length);
-      if (!parts.length) {
-        let wp = line.water_path;
-        if (!wp || !wp.length) return;
-        const multi = Array.isArray(wp[0]) && Array.isArray(wp[0][0]);
-        parts = multi ? wp : [wp];
-      }
+      const parts = line.segments.filter(s => segmentVisible(s) && mapped(s)).flatMap(s => s.water_parts || [s.water_path]);
       if (!parts.length) return;
       const geom = parts.length === 1
         ? { type: 'LineString', coordinates: parts[0] }
         : { type: 'MultiLineString', coordinates: parts };
       parts.forEach((part) => part.forEach((c) => allCoords.push(c)));
       map.addSource('line-' + line.id, {
-        type: 'geojson',
+        type: 'geojson', tolerance: 0, maxzoom: 18,
         data: { type: 'Feature', properties: { id: line.id, name: line.name }, geometry: geom },
       });
       const dash = dashForType(line);
@@ -1767,12 +1579,11 @@
       });
     });
 
-    const vStops = visibleStops().filter((n) => !highlightKeys || highlightKeys.has(n.key));
     const stopFeatures = visibleStops().map((n) => ({
       type: 'Feature',
       properties: {
         key: n.key, label: n.label, serves: servesText(n), bp: n.resolved_bp_id,
-        hub: (n.role || '').includes('interchange') ? 1 : 0,
+        hub: activeStops.get(n.key).hub ? 1 : 0,
         hubRank: n.hub_rank || ((n.role || '').includes('interchange_primary') ? 1 : (n.role || '').includes('interchange') ? 2 : 3),
         hi: highlightKeys && highlightKeys.has(n.key) ? 1 : 0,
         dim: highlightKeys && !highlightKeys.has(n.key) ? 1 : 0,
@@ -1819,7 +1630,9 @@
         'text-offset': [0, 1.35],
         'text-anchor': 'top',
         // Fonts must exist in the active basemap style (CARTO / OpenFreeMap)
-        'text-font': ['Open Sans Regular', 'Arial Unicode MS Regular'],
+        'text-font': window.CARTO_BASEMAP_KEY
+          ? ['Open Sans Regular', 'Arial Unicode MS Regular']
+          : ['Noto Sans Regular'],
         'text-max-width': 10,
         'text-allow-overlap': false,
       },
@@ -1832,7 +1645,7 @@
     });
 
     // Harbor-first fit on At Launch; wider on full network (skip if trip view is active)
-    if (allCoords.length && !activeTrip) {
+    if (allCoords.length && !activeTrip?.path) {
       const lb = (market.map && market.map.launch_bounds) || null;
       const fitMax =
         activePhase >= 4
@@ -1956,7 +1769,7 @@
     [...document.querySelectorAll('.line-btn')].forEach((b) => b.classList.toggle('active', b.dataset.id === id));
     [...document.querySelectorAll('.stop-btn')].forEach((b) => b.classList.remove('active'));
     if (!line) return;
-    const segs = (line.segments || [])
+    const segs = line.segments.filter(segmentVisible)
       .map((s) => {
         const a = nodesByKey[s.from]?.label || s.from;
         const b = nodesByKey[s.to]?.label || s.to;
@@ -1965,13 +1778,13 @@
             ? `<span>${s.drive_min[0]}–${s.drive_min[1]} min driving</span>`
             : '';
         return `<div style="margin-top:10px"><strong>${a} → ${b}</strong>
-        <div class="time-chip"><span><em>${waterMinLabel(s)}</em></span>${drive}</div></div>`;
+        <div class="time-chip"><span><em>${s.terminal_review || s.water_parts || s.distance_review || !mapped(s) ? 'Timing under review' : waterMinLabel(s) + ' modelled'}${mapped(s) ? (s.mapped_nm && !s.water_parts ? ' · ' + s.mapped_nm + ' nm mapped' : '') : ' · Schematic only'}</em></span>${drive}</div>${s.terminal_review ? '<p class="trip-phase-note">Indicative pier · boarding location unconfirmed</p>' : ''}${s.bridge_review ? '<p class="trip-phase-note">' + s.bridge_review + '</p>' : ''}</div>`;
       })
       .join('');
     const trigger = (DATA.locked_numbers && DATA.locked_numbers.launch_trigger_committed_seats) ||
       (DATA.locked_numbers && DATA.locked_numbers.corridor_launch_trigger_committed_seats) || [60, 80];
     const tLabel = Array.isArray(trigger) ? `${trigger[0]}–${trigger[1]}` : String(trigger);
-    const calcBtn = MAP_ONLY
+    const calcBtn = MAP_ONLY || !line.calculator_preset
       ? ''
       : `<div style="margin-top:14px"><button type="button" class="btn btn-primary btn-sm" id="use-line-preset">Use this line in the calculator</button></div>`;
     document.getElementById('map-detail').innerHTML = `<strong>${line.name}</strong>
@@ -1994,28 +1807,13 @@
       const fl2 = document.getElementById('f-line');
       if (fl2) fl2.value = line.id;
     }
-    if (map && line.water_path?.length) {
-      let minX = Infinity,
-        minY = Infinity,
-        maxX = -Infinity,
-        maxY = -Infinity;
-      const multi = Array.isArray(line.water_path[0]) && Array.isArray(line.water_path[0][0]);
-      const parts = multi ? line.water_path : [line.water_path];
-      parts.forEach((part) =>
-        part.forEach(([x, y]) => {
-          minX = Math.min(minX, x);
-          maxX = Math.max(maxX, x);
-          minY = Math.min(minY, y);
-          maxY = Math.max(maxY, y);
-        })
-      );
-      map.fitBounds(
-        [
-          [minX, minY],
-          [maxX, maxY],
-        ],
-        { padding: 60, duration: 700, maxZoom: 12.5 }
-      );
+    if (map && activeLines.has(id)) {
+      const bounds = new maplibregl.LngLatBounds();
+      for (const key of activeLines.get(id).stops) bounds.extend([nodesByKey[key].lng, nodesByKey[key].lat]);
+      for (const seg of line.segments.filter(segmentVisible)) {
+        if (mapped(seg)) for (const part of seg.water_parts || [seg.water_path]) for (const point of part) bounds.extend(point);
+      }
+      if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 60, duration: 700, maxZoom: 12.5 });
     }
   }
 
@@ -2023,16 +1821,17 @@
     const n = nodesByKey[key];
     if (!n) return;
     [...document.querySelectorAll('.stop-btn')].forEach((b) => b.classList.toggle('active', b.dataset.key === key));
-    const touchLines = lines.filter((l) => !l.exec_only && (l.stops || []).includes(key) && lineVisible(l));
+    const touchLines = service.lines.filter(l => l.stops.includes(key));
     const touch = touchLines.map((l) => l.id).join(' · ');
     const touchNames = touchLines.map((l) => l.name).join(' · ');
-    const isHub = (n.role || '').includes('interchange');
+    const isHub = activeStops.get(key)?.hub;
     const hubChip = isHub ? `<div class="transfer-chip">${n.role === 'interchange_primary' ? 'Primary transfer hub' : 'Transfer hub'} · ${touch || '—'}</div>` : '';
     const officeBtn = MAP_ONLY
       ? ''
       : `<button type="button" class="btn btn-primary btn-sm" id="use-stop">Use as my office terminal</button>`;
     document.getElementById('map-detail').innerHTML = `<strong>${n.label}</strong>${n.tag ? ` <span class="tag-pill">${n.tag}</span>` : ''}
       <div style="margin-top:6px">${servesText(n)}</div>
+      ${n.terminal_review ? '<p class="trip-phase-note">Indicative pier · boarding location unconfirmed</p>' : ''}
       ${hubChip}
       <div style="margin-top:8px;color:var(--text-2);font-size:12px">Lines: ${touchNames || '—'}</div>
       <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
@@ -2043,7 +1842,7 @@
     document.getElementById('use-stop')?.addEventListener('click', () => {
       const fs = document.getElementById('f-stop');
       if (fs) fs.value = key;
-      const line = lines.find((l) => (l.stops || []).includes(key));
+      const line = visibleLines().find((l) => (l.stops || []).includes(key));
       if (line) {
         const fl = document.getElementById('f-line');
         if (fl) fl.value = line.id;
@@ -2086,14 +1885,15 @@
     const lineList = document.getElementById('line-list');
     if (!lineList) return;
     lineList.innerHTML = '';
-    // Show all non-exec lines; dim those beyond phase
-    lines.filter((l) => !l.exec_only).forEach((line) => {
-      const vis = lineVisible(line);
+    visibleLines().forEach((line) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'line-btn' + (vis ? '' : ' dimmed') + (line.flagship ? ' flagship' : '');
+      b.className = 'line-btn' + (line.flagship ? ' flagship' : '');
       b.dataset.id = line.id;
-      const stopNames = (line.stops || []).filter((k) => nodesByKey[k] && ((nodesByKey[k].phase || 1) <= activePhase || nodesByKey[k].seasonal)).map((k) => nodesByKey[k]?.label || k).join(' · ');
+      const current = activeLines.get(line.id);
+      const gaps = current.segments.filter(s => s.schematic).length;
+      const status = !gaps ? '' : gaps === current.segments.length ? ' · Schematic only' : ' · Partly mapped';
+      const stopNames = current.stops.map(k => nodesByKey[k].label).join(' · ') + status;
       b.innerHTML = `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${line.color};margin-right:8px;box-shadow:0 0 0 2px rgba(255,255,255,0.06)"></span>${line.name}${typeBadge(line.type)}<span class="sub">${stopNames || 'Planned'}</span>`;
       b.addEventListener('click', () => selectLine(line.id));
       lineList.appendChild(b);
@@ -2103,14 +1903,13 @@
     const stopList = document.getElementById('stop-list');
     if (!stopList) return;
     stopList.innerHTML = '';
-    stops.filter((n) => !n.exec_only).forEach((n) => {
-      const vis = stopVisible(n);
+    visibleStops().forEach((n) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'stop-btn' + (vis ? '' : ' dimmed');
+      b.className = 'stop-btn';
       b.dataset.key = n.key;
       const tag = n.tag ? `<span class="tag-pill">${n.tag}</span>` : '';
-      const role = (n.role || '').includes('interchange') ? ' · hub' : '';
+      const role = activeStops.get(n.key).hub ? ' · hub' : '';
       b.innerHTML = `${n.label}${role}${tag}<span class="sub">${servesText(n)}</span>`;
       b.addEventListener('click', () => selectStop(n.key));
       stopList.appendChild(b);
@@ -2168,6 +1967,8 @@
     const line = fd.get('line');
     const c = window.__HUB_CALC__ || {};
     const trip = lastTripSnapshot || {};
+    const pending=activeTrip?.path?.timingPending || nodesByKey[stop]?.terminal_review ||
+      lines.find(l=>l.id===line)?.segments.some(s=>s.terminal_review||s.distance_review||s.water_parts||s.schematic);
     return {
       name: fd.get('name'),
       company: fd.get('company'),
@@ -2181,9 +1982,9 @@
       cc: fd.get('cc') || '',
       flavor: fd.get('flavor') || flavor || 'A',
       flavorLabel: flavorLabel(fd.get('flavor') || flavor || 'A'),
-      netIncremental: money(c.net_incremental || 0),
-      perRider: money(c.per_rider || c.net_employer_cost_per_rider || 0),
-      seats: c.S != null ? String(c.S) : '',
+      netIncremental: pending ? '' : money(c.net_incremental || 0),
+      perRider: pending ? '' : money(c.per_rider || c.net_employer_cost_per_rider || 0),
+      seats: !pending && c.S != null ? String(c.S) : '',
       // Find-my-ride context (empty if user never ran a trip)
       tripFrom: trip.tripFrom || '',
       tripFromLabel: trip.tripFromLabel || '',
@@ -2223,7 +2024,7 @@ Preferred line: ${payload.lineLabel}
 Estimated interested employees: ${payload.employees}
 Path: ${payload.flavorLabel}
 ${tripBlock}
-Planning estimate (not a quote): net incremental ~${payload.netIncremental}/mo (~${payload.perRider}/rider) at ${payload.seats || '—'} seats.
+${payload.netIncremental ? `Planning estimate (not a quote): net incremental ~${payload.netIncremental}/mo (~${payload.perRider}/rider) at ${payload.seats || '—'} seats.` : 'Planning estimate pending route review.'}
 
 Please follow up to discuss next steps.`
     );

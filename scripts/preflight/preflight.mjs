@@ -36,6 +36,10 @@ const fail = (m) => { console.error('   ✗ ' + m); failed = true; };
 const ok   = (m) => console.log('   ✓ ' + m);
 const head = (m) => console.log('\n' + m);
 
+if (RELEASE && ALLOW_UNSEALED) {
+  console.error('Release requires the signed-off data bundle. Remove --allow-unsealed.');
+  process.exit(2);
+}
 if (!fs.existsSync(INDEX)) { console.error('FATAL: index.html not found at ' + INDEX); process.exit(2); }
 const html = fs.readFileSync(INDEX, 'utf8');
 
@@ -101,6 +105,9 @@ if (!fs.existsSync(SEAL)) {
   try {
     const seal = JSON.parse(fs.readFileSync(SEAL, 'utf8'));
     const entries = collectSealEntries(seal);
+    for (const name of ['ROUTES.json','CLUSTERS.json','FEATURES_BY_TYPE.json','partners/didi.json']) {
+      if (!Object.hasOwn(entries, name)) sealIssue('Missing mandatory seal entry ' + name);
+    }
     const { n, bad } = verifySealEntries(entries, 'sealed', sealIssue);
     if (n && !bad) ok(`${n} sealed file(s) verified`);
     else if (bad && !RELEASE) console.warn(`   ⚠ ${bad}/${n + bad} file(s) differ from SEAL — Tasklet should re-seal; not blocking dev`);
@@ -303,9 +310,27 @@ head('§3.8  partner scope drift (hub _map_scope vs CLUSTERS.json)');
   if (r.stderr) process.stderr.write(r.stderr);
   if (r.status !== 0) {
     fail(RELEASE
-      ? 'hub partner _map_scope stale — run: node scripts/sync-partner-map-scope.mjs'
-      : 'hub partner scope drift — run sync-partner-map-scope.mjs before RELEASE deploy');
+      ? 'hub partner _map_scope stale — review the proposed changes with node scripts/sync-partner-map-scope.mjs --dry'
+      : 'hub partner scope drift — reconcile the source before release');
   } else ok('partner scope aligned with live cluster inheritance');
+}
+
+if (RELEASE) {
+  head('Built route and service evidence');
+  for (const check of ['network/verify.mjs','network/verify-loi.mjs']) {
+    const result = spawnSync(process.execPath, [check, '_dist'], {cwd:ROOT, encoding:'utf8'});
+    if (result.stdout) process.stdout.write(result.stdout);
+    if (result.stderr) process.stderr.write(result.stderr);
+    if (result.status !== 0) fail(check + ' failed on the built site');
+    else ok(check + ' passed');
+  }
+  head('Partner exclusions in the built maps and share pages');
+  const gate = spawnSync(process.execPath, ['scripts/verify-partner-boundaries.mjs', '_dist'],
+    {cwd: ROOT, encoding: 'utf8'});
+  if (gate.stdout) process.stdout.write(gate.stdout);
+  if (gate.stderr) process.stderr.write(gate.stderr);
+  if (gate.status !== 0) fail('partner boundary verification failed');
+  else ok('partner boundaries verified');
 }
 
 // ─── §3.6b · Reference partner browser visual QA ─────────────────────────────
@@ -357,8 +382,13 @@ head('§3.9  market coverage audit (cluster_id taxonomy)');
   if (audit.stderr) process.stderr.write(audit.stderr);
   let restampCount = null;
   try {
+    if (audit.status !== 0) throw Error('coverage command failed, refusing stale receipt');
     const live = JSON.parse(fs.readFileSync(path.join(ROOT, 'handoff/partner-map-model/MARKET-COVERAGE-AUDIT-LIVE.json'), 'utf8'));
-    restampCount = (live.A_restamp || []).length;
+    if (!Array.isArray(live.A_restamp) || !Array.isArray(live.E_unresolved_endpoint_route_ids))
+      throw Error('missing route assignment results');
+    const orphans = live.E_unresolved_endpoint_route_ids.length;
+    if (RELEASE && orphans) fail(orphans + ' routes have no registered endpoint city');
+    restampCount = live.A_restamp.length;
     const empty = (live.B_truly_empty_markets || []).length;
     const sparse = (live.C_sparse_markets || []).length;
     const isolated = Object.values(live.D_isolated_cities || {}).reduce((n, a) => n + a.length, 0);
@@ -393,13 +423,31 @@ head('§3.9b  cluster taxonomy display (Region→Cluster→City→Locale labels)
 // ─── §3.6 · Route geometry (story routes land QA) ───────────────────────────
 head('§3.6  route geometry audit (story land QA)');
 {
-  const geomArgs = ['scripts/audit-route-geometry.py'];
-  const py = spawnSync('python3', geomArgs, { cwd: ROOT, encoding: 'utf8' });
-  if (py.stdout) process.stdout.write(py.stdout);
-  if (py.stderr) process.stderr.write(py.stderr);
-  const severe = spawnSync('python3', [...geomArgs, '--strict-severe'], { cwd: ROOT, encoding: 'utf8' });
-  if (severe.status !== 0) {
-    ok('story route geometry — advisory (severe fails remain; see GEOMETRY-STORY-HOLD.json)');
+  // A completed source audit can report known warnings. A missing mask,
+  // failed process or incomplete scan gives us no usable result.
+  if (RELEASE) {
+    const masks = spawnSync('python3', ['-c', [
+      "import sys",
+      "sys.path.insert(0,'scripts/grok-geometry')",
+      "from route_land_qa import load_coarse_mask, load_uae_overlay",
+      "sys.exit(0 if load_coarse_mask() is not None and load_uae_overlay() is not None else 1)"
+    ].join('\n')], {cwd:ROOT, encoding:'utf8'});
+    if (masks.status !== 0) fail('Geometry audit needs the global and UAE land masks');
+  }
+  const audit = spawnSync('python3', ['scripts/audit-route-geometry.py','--strict-severe'], {cwd:ROOT, encoding:'utf8'});
+  if (audit.stdout) process.stdout.write(audit.stdout);
+  if (audit.stderr) process.stderr.write(audit.stderr);
+  if (RELEASE) {
+    const routes = JSON.parse(fs.readFileSync(path.join(ROOT,'data-clean/ROUTES.json'),'utf8'));
+    const count = (Array.isArray(routes) ? routes : routes.features).length;
+    const audited = Number(audit.stdout?.match(/^\s*routes:\s*(\d+)\s*$/m)?.[1]);
+    if (!count || audited !== count) fail('Incomplete source geometry audit');
+  }
+  const warning = audit.status === 1 && audit.stdout?.includes('GEOMETRY AUDIT FAILED —');
+  if (audit.status !== 0 && !warning) {
+    fail('Source geometry audit did not complete');
+  } else if (warning) {
+    console.warn('   ⚠ Source story geometry warnings remain. Check the rendered paths separately.');
   } else ok('story route geometry QA passed (strict-severe)');
 }
 
