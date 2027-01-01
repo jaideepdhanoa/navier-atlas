@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Navier Atlas</title>
+<meta name="description" content="Explore proposed water networks" />
+<meta name="theme-color" content="#0c171e">
+<meta property="og:title" content="Navier Atlas" />
+<meta property="og:description" content="Explore proposed water networks" />
+<link rel="stylesheet" href="/network/maplibre-gl.css">
+<link rel="stylesheet" href="/network/explorer.css">
+<script defer src="/network/maplibre-gl.js"></script>
+<script type="module" src="/network/app.mjs"></script>
+</head>
+<body>
+<header>
+<button class="brand" data-go="/" aria-label="Navier Atlas home"><!--wordmark--><span>Atlas</span></button>
+<div id="lookup">
+<svg viewBox="0 0 24 24" width="19" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></svg>
+<input type="search" id="search" role="combobox" aria-controls="matches" aria-autocomplete="list" aria-expanded="false" autocomplete="off" placeholder="Find a region, city or station" aria-label="Find a region, city or station">
+<kbd>/</kbd><div id="matches" role="listbox" hidden></div>
+</div>
+<div class="tools"><button id="share" aria-label="Copy link" title="Copy this view"><svg viewBox="0 0 24 24"><path d="M9 15l6-6M10 6l2-2a5.7 5.7 0 018 8l-2 2M14 18l-2 2a5.7 5.7 0 01-8-8l2-2"/></svg><span>Share</span></button>
+<button id="present" title="Presentation view" aria-label="Presentation view" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Present</span></button></div>
+</header>
+<main>
+<aside id="panel"><button id="handle" aria-label="Resize details" aria-expanded="false"><i></i></button>
+<div id="side"><p class="message">Loading markets…</p></div></aside>
+<section id="stage" aria-label="Water network">
+<div id="map"></div><div id="backup" hidden></div>
+<div id="mapTitle" hidden></div>
+<div id="mapTools"><button title="Fit network" id="fit" aria-label="Fit network"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/></svg></button><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button></div>
+<div id="key"></div>
+<div id="notice" hidden></div>
+<div class="sources"><span>Planning only · not for navigation</span> <a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a></div>
+</section></main>
+<div id="toast" role="status" hidden></div>
+<noscript>JavaScript is required to explore this network.</noscript>
+</body></html>

@@ -21,6 +21,8 @@
 // Pitch is baked from data-clean/{city_briefs,partners}/ (PUBLIC-STRIPPED) per SEAL.json — never partner-pitch/.
 // ─────────────────────────────────────────────────────────────────────────────
 import fs from 'node:fs';
+import { buildExplorer } from '../network/build.mjs';
+import { scopeRoutes } from '../network/screen.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -357,6 +359,8 @@ fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(DIST, { recursive: true });
 const profile = parseProfile();
 const data = loadData();
+// Render only paths with geometry bound to the current source revision.
+data.ROUTES = scopeRoutes(data.ROUTES);
 const clusterOrphans = auditClusterOrphans(data);
 if (clusterOrphans.length) {
   console.error(`build-site: ABORT — ${clusterOrphans.length} city node(s) not in any CLUSTERS.member_city_ids (would show as orphan nav chips):`);
@@ -590,6 +594,8 @@ for (const [slug, brief] of Object.entries(data.REGION_BRIEFS || {})) {
     process.exit(1);
   }
 }
+
+if (profile === 'public') buildExplorer(DIST);
 
 if (failed) { console.error(`\nbuild-site: ${failed} page build(s) failed — see above.`); process.exit(1); }
 console.log(`\n_dist/ ready: 1 aggregate + ${pages} partner/market + ${sharePages} share pages${skipped?` (${skipped} market sub-page(s) skipped)`:''}.`);

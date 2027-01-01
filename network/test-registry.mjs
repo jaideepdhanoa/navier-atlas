@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import test from 'node:test';
+import { makeRegistry, searchPlaces } from './registry.mjs';
+
+const source = new URL('../data-clean/', import.meta.url);
+const read = file => JSON.parse(readFileSync(new URL(file, source), 'utf8'));
+const features = read('FEATURES_BY_TYPE.json'), clusters = read('CLUSTERS.json');
+const briefs = {};
+for (const file of readdirSync(new URL('city_briefs/', source))) {
+  if (!file.endsWith('.json')) continue;
+  const b = read('city_briefs/' + file);
+  if (b.city_id) briefs[b.city_id] = b;
+}
+const registry = makeRegistry(features, clusters, briefs, read('ROUTES.json'));
+const { cities, stops, cityByNode, aliases, regions } = registry;
+const first = q => searchPlaces(registry, q, 1)[0];
+
+test('exact places and aliases beat every pier, even in dense markets', () => {
+  for (const [q, id] of Object.entries({
+    Dubai: 'dubai-uae', ' UAE Dubai ': 'dubai-uae', DXB: 'dubai-uae', 'دبي': 'dubai-uae',
+    Singapore: 'singapore', Jeddah: 'jeddah-ksa', Doha: 'doha-qatar', 'Abu Dhabi': 'abu-dhabi-uae',
+    RAK: 'ras-al-khaimah-uae', 'San Francisco': 'san-francisco-bay-area-usa', 'Dusseldorf': 'dusseldorf-germany',
+    'nice-france': 'nice-france', 'bristol-united-kingdom': 'bristol-uk',
+  })) {
+    assert.equal(first(q).type, 'city', q);
+    assert.equal(first(q).id, id, q);
+  }
+  for (const q of ['U.A.E.', 'uae', 'United Arab Emirates']) {
+    assert.equal(first(q).type, 'cluster');
+    assert.equal(first(q).id, 'uae');
+    assert.deepEqual(first(q).cityIds, ['abu-dhabi-uae', 'dubai-uae', 'fujairah-uae', 'ras-al-khaimah-uae', 'sharjah-uae']);
+  }
+  assert.equal(first('MENA').type, 'region');
+  assert.equal(first('Dubai Harbour Cruise Terminal').type, 'stop');
+  assert.deepEqual(searchPlaces(registry, '  '), []);
+  assert.deepEqual(searchPlaces(registry, 'Dubai', 0), []);
+});
+
+test('all featured cities resolve to one canonical, searchable market', () => {
+  const canonical = new Set(cities.map(c => c.id));
+  assert.equal(canonical.size, cities.length);
+  for (const {properties: p} of [...features.city, ...features.priority_city, ...features.locale]) {
+    assert.ok(canonical.has(cityByNode[p.id]), p.id);
+  }
+  const grouped = registry.clusters.flatMap(c => c.cityIds);
+  assert.equal(grouped.length, canonical.size);
+  assert.deepEqual(new Set(grouped), canonical);
+  for (const city of cities) {
+    assert.ok(Number.isFinite(city.lng) && Number.isFinite(city.lat));
+    assert.ok(searchPlaces(registry, city.name).some(hit => hit.id === city.id && hit.type === 'city'), city.name);
+  }
+  for (const cluster of registry.clusters) {
+    assert.ok(regions.some(r => r.name === cluster.region && r.clusterIds.includes(cluster.id)));
+    assert.ok(cluster.cityIds.length);
+    assert.ok(searchPlaces(registry, cluster.name).some(hit => hit.id === cluster.id && hit.type === 'cluster'));
+  }
+  for (const c of clusters.clusters.filter(c => !c.nav_hidden && !c.parent_cluster_id && !c._deprecated)) {
+    assert.ok(registry.clusters.some(g => g.id === c.cluster_id), c.cluster_id);
+  }
+  for (const r of regions) assert.equal(first(r.name).id, r.id);
+  assert.equal(first('Nice').clusterId, 'france');
+  assert.equal(first('Monaco').clusterId, 'monaco');
+  assert.equal(first('Bregenz').clusterId, 'austria');
+  assert.equal(first('Baku').region, 'Caspian');
+  assert.equal(first('Dahab').region, 'MENA');
+  assert.equal(aliases['dubai-uae__dubai-harbour-jbr'], 'dubai-uae');
+  assert.equal(first('Halifax').anchorSource, 'stop');
+});
+
+test('hidden and invalid boarding points never enter the lookup or search', () => {
+  assert.equal(stops.length, new Set(stops.map(s => s.id)).size);
+  for (const {properties: p} of features.poi) {
+    if (p._quarantine || p.relevance === 'hide' || /pitch[- ]trap|marketing office/i.test(p.name)) {
+      assert.ok(!Object.hasOwn(cityByNode, p.id), p.id);
+    }
+  }
+  for (const s of stops) {
+    assert.deepEqual(Object.keys(s).sort(), ['cityId', 'id', 'lat', 'lng', 'name']);
+    assert.ok(s.lat || s.lng);
+    assert.equal(cityByNode[s.id], s.cityId);
+  }
+  assert.deepEqual(searchPlaces(registry, 'Marketing Office - Desert Harbour Tourism Dubai'), []);
+});
+
+test('no editorial dependency, no private properties, no fabricated geography', () => {
+  const feature = (id, props = {}) => ({ properties: { id, name: id, notes: 'private notes', ...props },
+    geometry: { type: 'Point', coordinates: [45, 23] } });
+  const city = [feature('parent'), feature('child', { parent_city_id: 'parent' })];
+  const groups = { clusters: [{cluster_id: 'test', cluster_label: 'Test', region: 'Europe',
+    member_city_ids: ['parent', 'other']}] };
+  const route = { properties: { from: 'other__terminal', from_city_id: 'other', to: 'parent' },
+    geometry: {type: 'LineString', coordinates: [[11, 22], [45, 23]]} };
+  const withBrief = { other: { display: 'Other', summary: 'private brief' } };
+  const data = { city, poi: [feature('jetty', {parent_city_id: 'child'}), feature('redacted', {exec_only:true, parent_city_id:'parent'})] };
+  const r = makeRegistry(data, groups);
+  assert.equal(r.cities.length, 1);
+  assert.equal(r.cityByNode.jetty, 'parent');
+  assert.equal(r.cityByNode.child, 'parent');
+  assert.doesNotMatch(JSON.stringify(r), /private|redacted/);
+  assert.equal(makeRegistry(data, groups, withBrief, [route]).cities.find(c=>c.id==='other').anchorSource, 'endpoint');
+  route.properties._quarantine = true;
+  assert.equal(makeRegistry(data, groups, withBrief, [route]).cities.length, 1);
+});

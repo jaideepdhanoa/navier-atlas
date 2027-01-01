@@ -12,6 +12,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { spawnSync } from 'child_process';
 import { injectCartoKey } from './carto-basemap.mjs';
+import { checkedHub } from '../network/attach.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -266,6 +267,16 @@ function bannedDockScan(blob) {
 }
 
 
+// Include the same planner that Atlas uses in every standalone city bundle.
+// No global station or geometry file is needed on any audience page.
+function writeHubRuntime(outDir, html) {
+  const shell = html.replace(/<script src="([^"]+\/hub\.js)">/, '<script type="module" src="$1">');
+  if (shell === html) throw new Error('Missing hub runtime in the page template');
+  fs.writeFileSync(path.join(outDir, 'index.html'), injectCartoKey(shell));
+  copyFile(path.join(HUB_ROOT, 'template/hub.js'), path.join(outDir, 'hub.js'));
+  copyFile(path.join(ROOT, 'network/planner.mjs'), path.join(outDir, 'planner.mjs'));
+}
+
 function sanitizeClientHub(hub) {
   // Strip internal fields that must never reach the browser
   const stripKeys = new Set([
@@ -283,7 +294,32 @@ function sanitizeClientHub(hub) {
     'authored_by',
     'status',
   ]);
-  const clean = JSON.parse(JSON.stringify(hub));
+  const clean = checkedHub(attachGatewayOverlays(hub));
+  delete clean._geometry_receipt;
+  // Old QA statements refer to the retired paths. Keep the source service
+  // times and operating restrictions, without promising a complete track.
+  if (clean.trip_planner) {
+    clean.trip_planner.empty_prompt = 'Choose two terminals to compare journeys.';
+    clean.trip_planner.no_path = 'No connection for these terminals in this phase.';
+    const caveat = clean.trip_planner.caveat || '';
+    clean.trip_planner.caveat = /sealed|mis-tagged|pure-WKB|geometry is new/i.test(caveat)
+      ? 'Times are indicative planning estimates.'
+      : caveat.replace(/ Paths are water-only \(land-crossing QA gated\)\./g, '');
+  }
+  if (clean.copy?.network_footnote) {
+    clean.copy.network_footnote = clean.copy.network_footnote.replace(' Water paths are land-crossing QA gated.', '');
+  }
+  if (/sealed|mis-tagged|pure-WKB|geometry is new|interior-land QA/i.test(clean.schedules_note || '')) {
+    clean.schedules_note = 'Indicative network. Service times are estimates.';
+  }
+  const isPublic = item => !item.exec_only && !item._quarantine && !item.render_hidden && item.relevance !== 'hide';
+  clean.stops = clean.stops.filter(isPublic);
+  const publicStops = new Set(clean.stops.map(stop => stop.key));
+  clean.lines = clean.lines.filter(isPublic);
+  for (const line of clean.lines) {
+    line.stops = line.stops.filter(key => publicStops.has(key));
+    line.segments = line.segments.filter(s => isPublic(s) && publicStops.has(s.from) && publicStops.has(s.to));
+  }
   for (const s of clean.stops || []) {
     for (const k of [...Object.keys(s)]) {
       if (stripKeys.has(k) || k.endsWith('_internal')) delete s[k];
@@ -400,7 +436,6 @@ function emitHub(hub, registryEntry) {
 
   const tplHtml = fs.readFileSync(path.join(HUB_ROOT, 'template/index.html'), 'utf8');
   const tplCss = fs.readFileSync(path.join(HUB_ROOT, 'template/hub.css'), 'utf8');
-  const tplJs = fs.readFileSync(path.join(HUB_ROOT, 'template/hub.js'), 'utf8');
 
   const brand = hub.brand || {};
   const heroSrc = brand.hero_asset
@@ -427,13 +462,12 @@ function emitHub(hub, registryEntry) {
       );
     }
 
-    fs.writeFileSync(path.join(outDir, 'index.html'), injectCartoKey(html));
+    writeHubRuntime(outDir, html);
     fs.writeFileSync(path.join(outDir, 'hub.css'), tplCss);
-    fs.writeFileSync(path.join(outDir, 'hub.js'), tplJs);
     // Shared About + Vessels styles/media used by employer brochure sections
     const archCss = fs.readFileSync(path.join(HUB_ROOT, 'template/archetype.css'), 'utf8');
     fs.writeFileSync(path.join(outDir, 'archetype.css'), archCss);
-    const clientHub = sanitizeClientHub(attachGatewayOverlays(hub));
+    const clientHub = sanitizeClientHub(hub);
     const sharedAbout = path.join(HUB_ROOT, 'shared/about-navier.json');
     const sharedVessels = path.join(HUB_ROOT, 'shared/vessels.json');
     if (fs.existsSync(sharedAbout)) {
@@ -452,17 +486,17 @@ function emitHub(hub, registryEntry) {
       const legacy = {
         version: hub.version,
         locked_numbers: hub.locked_numbers,
-        nodes: hub.stops,
-        lines: hub.lines,
+        nodes: clientHub.stops,
+        lines: clientHub.lines,
         schedules: null,
-        schedules_note: hub.schedules_note,
+        schedules_note: clientHub.schedules_note,
         roi_calculator: {
           inputs: calc.inputs,
           formulas: calc.formulas,
           worked_example_at_defaults: calc.worked_example_at_defaults,
           caveat: calc.caveat,
         },
-        copy: hub.copy,
+        copy: clientHub.copy,
         references: hub.references,
       };
       fs.writeFileSync(
@@ -482,7 +516,7 @@ function emitHub(hub, registryEntry) {
       hub_id: id,
       canonical_path: canonical,
       emit_path: hubBase,
-      stops: (hub.stops || []).map((n) => ({
+      stops: (clientHub.stops || []).map((n) => ({
         key: n.key,
         label: n.label,
         resolved_bp_id: n.resolved_bp_id,
@@ -572,7 +606,6 @@ function emitArchetypePage(hubId, hub, archetypeId, dataFileName, routePrefix) {
   const tplHtml = fs.readFileSync(path.join(HUB_ROOT, 'template/archetype.html'), 'utf8');
   const tplCss = fs.readFileSync(path.join(HUB_ROOT, 'template/hub.css'), 'utf8');
   const archCss = fs.readFileSync(path.join(HUB_ROOT, 'template/archetype.css'), 'utf8');
-  const tplJs = fs.readFileSync(path.join(HUB_ROOT, 'template/hub.js'), 'utf8');
   const archJs = fs.readFileSync(path.join(HUB_ROOT, 'template/archetype.js'), 'utf8');
   const pnlModelJs = fs.readFileSync(path.join(HUB_ROOT, 'template/pnl-model.js'), 'utf8');
 
@@ -606,14 +639,13 @@ function emitArchetypePage(hubId, hub, archetypeId, dataFileName, routePrefix) {
     );
   }
 
-  fs.writeFileSync(path.join(outDir, 'index.html'), injectCartoKey(html));
+  writeHubRuntime(outDir, html);
   fs.writeFileSync(path.join(outDir, 'hub.css'), tplCss);
   fs.writeFileSync(path.join(outDir, 'archetype.css'), archCss);
-  fs.writeFileSync(path.join(outDir, 'hub.js'), tplJs);
   fs.writeFileSync(path.join(outDir, 'archetype.js'), archJs);
   fs.writeFileSync(path.join(outDir, 'pnl-model.js'), pnlModelJs);
 
-  const clientHub = sanitizeClientHub(attachGatewayOverlays(hub));
+  const clientHub = sanitizeClientHub(hub);
   fs.writeFileSync(
     path.join(outDir, 'hub-data.js'),
     `/* GENERATED hub geometry for archetype */\nwindow.EMPLOYER_HUB_DATA = ${JSON.stringify(clientHub)};\n`

@@ -954,7 +954,14 @@ body.panel-hidden #footer { display:block; }
 
 <script>
 const FEATURES_BY_TYPE = window.FEATURES_BY_TYPE;
-const ROUTES = window.ROUTES;
+// scopeRoutes emits screened paths with both legacy transformations disabled.
+// Keep older bundles without those flags out of route selection and map layers.
+const ROUTES = (window.ROUTES || []).filter(f=>{
+  const p=f?.properties, g=f?.geometry;
+  return p?.render_no_bundle===true && p.render_smooth===false && !p.render_hidden &&
+    !p.exec_only && !p.internal && p.enabled!==false &&
+    g?.type==='LineString' && Array.isArray(g.coordinates) && g.coordinates.length>=2;
+});
 const MAP_DISPLAY = (typeof window !== 'undefined' && window.MAP_DISPLAY) || null;
 const STORIES = window.STORIES;
 const VESSEL_SPECS = window.VESSEL_SPECS;
@@ -1114,72 +1121,10 @@ function _routeTouchesCitiesExpr(cities){
   ];
 }
 
-// ============ Route geometry: land-safe smoothing + zoom hierarchy (v11, Item 1) ============
-// The upstream pipeline land-validates each route as a chain of STRAIGHT segments and
-// warns that a great-circle "bows off that line and can drift onto a coast". So we smooth
-// without ever leaving the validated corridor: recover the structural waypoints (RDP),
-// fit a Catmull-Rom curve through them, then CLAMP every interpolated sample so it cannot
-// deviate from the validated polyline by more than a small, segment-scaled amount. Open-sea
-// bends round elegantly; tight archipelago dog-legs barely move (cap shrinks with segment len).
-// If Tasklet supplies a pre-smoothed, land-validated path in properties.geometry_smooth
-// (array of [lng,lat]) we render it verbatim and skip client smoothing. Setting
-// properties.render_smooth === false opts a single route out of client smoothing entirely.
+// Route display hierarchy
 const LONGHAUL_EDGE = new Set(['cross-border-radial','refuel-mid-node-leg']);
 function _isLonghaul(p){ return (p.distance_nm!=null && p.distance_nm>=120) || LONGHAUL_EDGE.has(p.edge_class); }
-function _perpDist(p,a,b){
-  const dx=b[0]-a[0], dy=b[1]-a[1], L2=dx*dx+dy*dy;
-  if (!L2) return Math.hypot(p[0]-a[0],p[1]-a[1]);
-  let t=((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L2; t=t<0?0:t>1?1:t;
-  return Math.hypot(p[0]-(a[0]+t*dx), p[1]-(a[1]+t*dy));
-}
-function _rdp(pts,eps){ // Douglas-Peucker: collapse collinear fill, keep structural waypoints
-  if (pts.length<3) return pts.slice();
-  const keep=new Array(pts.length).fill(false); keep[0]=keep[pts.length-1]=true;
-  const stack=[[0,pts.length-1]];
-  while(stack.length){
-    const [s,e]=stack.pop(); let idx=-1,dmax=0;
-    for(let i=s+1;i<e;i++){ const d=_perpDist(pts[i],pts[s],pts[e]); if(d>dmax){dmax=d;idx=i;} }
-    if(dmax>eps && idx>-1){ keep[idx]=true; stack.push([s,idx],[idx,e]); }
-  }
-  const out=[]; for(let i=0;i<pts.length;i++) if(keep[i]) out.push(pts[i]);
-  return out;
-}
-function _clampCorridor(pt,knots,ki,cap){ // pull sample back onto the validated corridor
-  let best=Infinity,bx=pt[0],by=pt[1];
-  for(let j=Math.max(0,ki-1);j<=Math.min(knots.length-2,ki+1);j++){
-    const a=knots[j],b=knots[j+1],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy;
-    let t=L2?(((pt[0]-a[0])*dx+(pt[1]-a[1])*dy)/L2):0; t=t<0?0:t>1?1:t;
-    const px=a[0]+t*dx, py=a[1]+t*dy, d=Math.hypot(pt[0]-px,pt[1]-py);
-    if(d<best){best=d;bx=px;by=py;}
-  }
-  if(best<=cap) return pt;
-  const k=cap/best; return [bx+(pt[0]-bx)*k, by+(pt[1]-by)*k];
-}
-function _catmull(knots,opt){
-  if (knots.length<3) return knots.slice();
-  const P=[knots[0],...knots,knots[knots.length-1]], out=[knots[0]];
-  for(let i=1;i<P.length-2;i++){
-    const p0=P[i-1],p1=P[i],p2=P[i+1],p3=P[i+2];
-    const cap=Math.min(opt.absCap, opt.devFactor*Math.hypot(p2[0]-p1[0],p2[1]-p1[1])), ki=i-1;
-    for(let s=1;s<=opt.samples;s++){
-      const t=s/opt.samples, t2=t*t, t3=t2*t;
-      const x=0.5*(2*p1[0]+(-p0[0]+p2[0])*t+(2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2+(-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t3);
-      const y=0.5*(2*p1[1]+(-p0[1]+p2[1])*t+(2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2+(-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3);
-      out.push(_clampCorridor([x,y],knots,ki,cap));
-    }
-  }
-  return out;
-}
-function _smoothLine(coords,longhaul){
-  if (!coords || coords.length<3) return coords;
-  const knots=_rdp(coords, 0.0008); // ~90 m: structural-waypoint recovery
-  if (knots.length<3) return coords;
-  // open-sea long-haul: freer corridor + denser sampling; local spokes: tight to the coast.
-  // Caps tuned (v12) to minimise smoothing-induced land touches on tight archipelago spokes.
-  const opt = longhaul ? {absCap:0.02, devFactor:0.4, samples:8}
-                       : {absCap:0.002, devFactor:0.25, samples:6};
-  return _catmull(knots,opt);
-}
+
 // ============ Demand → render tier + weight (v16, Claude render layer) ============
 // `traffic_weight` is the grounded DEMAND signal (NOT graph degree — see docs/route-demand-model.md).
 // We map it to line weight / opacity / glow so trunks read heavy and locals light, and derive a
@@ -1202,67 +1147,10 @@ function _resolveTier(p, tw){
   return 'local';
 }
 
-// ============ Edge-bundling — corridor-clamped (v16, Claude render layer) ============
-// "Many overlapping high-traffic routes" cluster look: where open-water trunk/regional corridors
-// run parallel, pull their interior vertices toward a shared bundle spine so the lanes braid into a
-// glowing trunk. CONTRACT RULE honoured: Claude may smooth, NOT reroute. Every bundled vertex is
-// CLAMPED back to within the smoothing land-safe envelope (≤ cap of the route's OWN validated
-// polyline via _clampCorridor) — bundling can never push a line off its land-validated corridor.
-// Only long-haul open-water trunk/regional segments bundle (wide corridor); coastal capillaries are
-// left untouched. Endpoints are never moved (connectivity to real BP node ids is preserved).
-// Tasklet kill-switch: properties.render_no_bundle===true opts a route out; the land gate stays final authority.
-const _BUNDLE_CELL = 0.18;            // ~20 km spatial bucket
-const _BUNDLE_BETA = 0.55;            // pull strength toward the shared spine
-const _BUNDLE_CAP  = 0.015;           // max vertex move (deg, ~1.6 km) — inside longhaul smoothing envelope
-function _segBearing(a,b){ return Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI; }
-function _bundleKey(x,y,bearing){     // cell + quantized bearing so CROSSING corridors never merge
-  const bx=Math.round(x/_BUNDLE_CELL), by=Math.round(y/_BUNDLE_CELL);
-  const bb=Math.round((((bearing%180)+180)%180)/30);   // 6 direction-insensitive bearing bins
-  return bx+','+by+','+bb;
-}
-function _bundleable(p,longhaul,tier){ return longhaul && p.render_no_bundle!==true && (tier==='trunk'||tier==='regional'); }
-// pass 1 — accumulate interior-vertex buckets (mean position + distinct-route count)
-const _BUNDLE_BUCKETS = new Map();
-for (const f of ROUTES){
-  const p=f.properties||{}; if (p.render_hidden===true) continue;
-  const tw=_resolveTW(p), tier=_resolveTier(p,tw);
-  if (!_bundleable(p,_isLonghaul(p),tier)) continue;
-  const cs=f.geometry&&f.geometry.coordinates; if(!cs||cs.length<3) continue;
-  for (let i=1;i<cs.length-1;i++){
-    const k=_bundleKey(cs[i][0],cs[i][1],_segBearing(cs[i-1],cs[i+1]));
-    let b=_BUNDLE_BUCKETS.get(k); if(!b){ b={sx:0,sy:0,n:0,ids:new Set()}; _BUNDLE_BUCKETS.set(k,b); }
-    b.sx+=cs[i][0]; b.sy+=cs[i][1]; b.n++; b.ids.add(p.id||f);
-  }
-}
-function _bundleLine(cs){              // pass 2 — pull interior vertices to spine, clamp to corridor
-  if (!cs || cs.length<3) return cs;
-  const out=[cs[0]];
-  for (let i=1;i<cs.length-1;i++){
-    const b=_BUNDLE_BUCKETS.get(_bundleKey(cs[i][0],cs[i][1],_segBearing(cs[i-1],cs[i+1])));
-    if (b && b.ids.size>=2 && b.n>0){
-      const ax=b.sx/b.n, ay=b.sy/b.n;
-      const nx=cs[i][0]+_BUNDLE_BETA*(ax-cs[i][0]), ny=cs[i][1]+_BUNDLE_BETA*(ay-cs[i][1]);
-      out.push(_clampCorridor([nx,ny],cs,i,_BUNDLE_CAP));   // never leaves the validated corridor
-    } else out.push(cs[i]);
-  }
-  out.push(cs[cs.length-1]);
-  return out;
-}
-
-const ROUTE_FC = { type:'FeatureCollection', features: ROUTES.filter(f=>{
-  // Opt-out hook: Tasklet can set properties.render_hidden=true to suppress a route that
-  // fails land validation until the pipeline repairs it (kill-switch while routing is fixed).
-  return !(f.properties && f.properties.render_hidden===true);
-}).map(f=>{
-  const p=f.properties||{}, longhaul=_isLonghaul(p), tw=_resolveTW(p), tier=_resolveTier(p,tw);
-  let geom=f.geometry;
-  if (Array.isArray(p.geometry_smooth) && p.geometry_smooth.length>1){
-    geom={type:'LineString', coordinates:p.geometry_smooth};
-  } else if (p.render_smooth!==false && geom && geom.type==='LineString'){
-    let coords=geom.coordinates;
-    if (_bundleable(p,longhaul,tier)) coords=_bundleLine(coords);   // braid overlapping corridors (corridor-clamped)
-    geom={type:'LineString', coordinates:_smoothLine(coords, longhaul)};
-  }
+// Preserve every screened vertex. Demand and tier change paint only.
+const ROUTE_FC = { type:'FeatureCollection', features: ROUTES.map(f=>{
+  const p=f.properties, longhaul=_isLonghaul(p), tw=_resolveTW(p), tier=_resolveTier(p,tw);
+  const geom=f.geometry;
   const capillary = tier==='local' && p.distance_nm!=null && p.distance_nm<1.5;
   const lane = p.render_lane || (tier==='trunk'||p.platform==='Quanta-LR'?'backbone':tier==='regional'?'context':'capillary');
   return {type:'Feature', geometry:geom,
@@ -1646,7 +1534,7 @@ map.on('load', () => {
   // demand glow · Quanta-LR (amber dashed) · Pioneer II (purpose-coloured) · terminus nodes · labels.
   // Tiers (trunk/regional/local) co-exist in the platform layers; reveal is driven by O_TIER opacity
   // (trunks always visible, local capillaries fade in on zoom-in) and weight by W_ROUTE (demand).
-  map.addSource('routes', { type:'geojson', data:ROUTE_FC });
+  map.addSource('routes', { type:'geojson', tolerance:0, maxzoom:18, data:ROUTE_FC });
   const _isP2  = ['==',['get','platform'],'Pioneer II'];
   const _isQ   = ['==',['get','platform'],'Quanta-LR'];
   const _rline = {'line-cap':'round','line-join':'round'};
@@ -1678,7 +1566,7 @@ map.on('load', () => {
     return { type:'Feature', geometry:g, properties:{ id:p.id, from:p.from, to:p.to,
       _cfrom:p._cfrom, _cto:p._cto, econ: rec.status==='grounded'?'grounded':'estimated' } };
   }).filter(Boolean) };
-  map.addSource('route-econ-pts', { type:'geojson', data:_econLines });   // id kept for the legend toggle handler
+  map.addSource('route-econ-pts', { type:'geojson', tolerance:0, maxzoom:18, data:_econLines });   // id kept for the legend toggle handler
   map.addLayer({ id:'route-econ-halo', type:'line', source:'route-econ-pts', minzoom:7,
     layout:{ 'line-cap':'round','line-join':'round' },
     paint:{ 'line-color':'#0a0e14', 'line-width':W_ECON_HALO, 'line-dasharray':[0,2.6],
