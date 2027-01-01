@@ -111,7 +111,7 @@ async function exercise(folder, hub) {
       const segments = new Map(service.lines.flatMap(l => l.segments.map(s => [s.id, s])));
       for (const from of keys) for (const to of keys) {
         if (from === to) continue;
-        const trip = planTrip(service, from, to);
+        const trip = planTrip(service, from, to, { continuousOnly:true }) || planTrip(service, from, to);
         origin.value = from;
         destination.value = to;
         destination.handlers.change();
@@ -127,9 +127,9 @@ async function exercise(folder, hub) {
         if (overlay) assert.equal(overlay.type, 'MultiLineString');
         assert.equal(el['trip-result'].innerHTML.includes('Schematic itinerary'), trip.schematic);
         assert.ok(!el['trip-result'].innerHTML.includes('Use destination in LOI'));
-        if (used.some(s=>s.terminal_review||s.water_parts||s.distance_review||s.schematic)) {
+        if (used.some(s=>s.terminal_review||s.bridge_review||s.water_parts||s.distance_review||s.schematic)) {
           assert.match(el['trip-result'].innerHTML,/Timing under review/);
-          assert.doesNotMatch(el['trip-result'].innerHTML,/Save ~|Water ~|min vs driving/);
+          assert.doesNotMatch(el['trip-result'].innerHTML,/Save ~|Water ~|min vs driving| min at hub|class="mins">~[0-9]+ min/);
         }
       }
     }

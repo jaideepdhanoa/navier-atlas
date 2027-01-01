@@ -4,11 +4,15 @@ Baseline fccec0a · branch codex/atlas-network-v2-20261231 · started 31 Decembe
 
 The global map should lead with a legible service network. Keep candidate routes separate. Preserve partner isolation, the sealed inputs, audience pages and shared city links. This is a planning product. Geometry checks alone cannot establish navigability.
 
-**Current checkpoint** · [Palm Jumeirah](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=palm) · [All Dubai](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae) · [Before and after measurements](ATLAS-SHORELINE-REVIEW.md)
+## January 1 routing follow-up
 
-The links here show the historical explorer preview. For the integrated site use [Atlas](https://navier-atlas.vercel.app) after the full release. [Floating Bridge](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?focus=bridge) · [37 Dubai coastal holds](https://navier-atlas-l67m5pris-jaideepdhanoas-projects.vercel.app/city/dubai-uae?view=research&review=coast) · [Harbor review](ATLAS-HARBOR-REVIEW.md)
+Start from the integrated [Atlas](https://navier-atlas.vercel.app) and current main. The initial rebuild shipped in PR 436. Use the production deployment history to confirm which version is serving.
 
-## January 1 release candidate
+* In [Dubai](https://navier-atlas.vercel.app/city/dubai-uae), compare [Business Bay to Mina Rashid](https://navier-atlas.vercel.app/city/dubai-uae?from=business-bay&to=mina-rashid) with the gap option. Atlas and the audience hubs prefer continuous mapped service legs, even when they involve more changes. Of 45 pairs, 29 are modelled in the current design and 26 have continuous paths. A continuous map path does not confirm clearance or timing.
+* Inspect [Palm Jumeirah](https://navier-atlas.vercel.app/city/dubai-uae?focus=palm) and [Floating Bridge](https://navier-atlas.vercel.app/city/dubai-uae?focus=bridge). Recheck the [37 coastal holds](https://navier-atlas.vercel.app/city/dubai-uae?view=research&review=coast) by reason and endpoint. Keep the direct links withheld. Atlantis to the World Islands has a proposed connection at Dubai Harbour. The two study legs at Canal 1 carry no transfer or service claim.
+* Run node --test network/test-*.mjs, all public release checks below and the live-map desktop and mobile tests. Recheck the [coast](ATLAS-SHORELINE-REVIEW.md) and [harbours](ATLAS-HARBOR-REVIEW.md) with the same pinned input. Reopen a held path only with evidence for the specific landing, crossing or distance discrepancy.
+
+## January 1 initial release
 
 This entry supersedes earlier ownership and release holds. The Atlas maintainer owns source reconciliation, signing off the data manifest, build, testing and deployment. Use PR 436 and the production deployment history to check rollout status.
 
@@ -18,7 +22,7 @@ This entry supersedes earlier ownership and release holds. The Atlas maintainer 
 
 ## Resume checklist
 
-Work on the branch above. Read this file, the latest handoff and the branch diff before resuming. Check the current main commit and preserve unrelated changes. Rebuild from the input files, never from a previous deployment. A completed step needs the stated evidence. Keep the previous production deployment available until all release checks pass.
+Branch from the latest verified main. Read this file, the latest handoff and the branch diff before resuming. Check the current main commit and preserve unrelated changes. Rebuild from the input files, never from a previous deployment. A completed step needs the stated evidence. Keep the previous production deployment available until all release checks pass.
 
 | Order | State | Work | Evidence required |
 | --- | --- | --- | --- |

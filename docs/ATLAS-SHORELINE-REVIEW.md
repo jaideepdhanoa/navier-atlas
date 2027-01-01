@@ -33,7 +33,7 @@ Three candidate paths now use provisional approaches. The Ghubaiba records match
 | Al Ghubaiba to Baniyas | 1.14 | 29.6 m | 70.4 m and 29.0 m |
 | Côte d’Azur to Anantara World Islands | 3.34 | 28.5 m | 86.7 m and 27.6 m |
 
-Of 37 local holds, 31 lack a nearby verified approach, four need review at the Palm bridges, one meets Infinity Bridge and one requires a distance review. Research shows available recorded points for each withheld path. Missing pins stay missing.
+Of 37 local holds, 29 lack a nearby verified approach, four need review at the Palm bridges, one meets Infinity Bridge and three require distance review. The coastal filter shows 21 distinct public endpoints. Nine records have no public endpoint pins. Missing pins stay missing.
 
 ## Remaining constraints
 
