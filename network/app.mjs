@@ -1,3 +1,5 @@
+import {alternativeFor} from './alternatives.mjs';
+import {inventoryView,screenedGroups} from './explore.mjs';
 import {searchPlaces,candidatePorts} from './registry.mjs';
 import {makeNetwork,planTrip,coverage} from './planner.mjs';
 import {chart} from './chart.mjs';
@@ -31,6 +33,7 @@ const clusterURL=c=>'/cluster/'+encodeURIComponent(c.id);
 const regionURL=r=>'/region/'+encodeURIComponent(r.id);
 const heading=(before,label,sub)=>'<nav>'+[crumb('/','World'),...before].join('<span>›</span>')+'</nav><h1>'+html(label)+'</h1>'+text(sub);
 const compact=name=>name.replace(/ \(Dubai Creek\)| Marine Transport Station| Cruise Terminal| Ferry Station| Jetty| Terminal$/g,'').replace('Dubai Canal 1','Canal 1');
+const panelOffsets=new Map();
 let reg,cities,markets,regions,docks,rev=0,active=-1,hits=[],searchRev=0;
 function cityPin(c,all=false){
   return {xy:xy(c),title:!all||c.hub?c.name:'',major:!!c.hub,color:c.hub?mint:muted,
@@ -121,21 +124,25 @@ function service(c,d,q,body){
   const phased=d.hub.lines.some(l=>l.phase>1||l.segments.some(s=>s.phase>1||s.phase_max))||d.hub.stops.some(s=>s.phase>1);
   const phase=phased&&['1','2','3'].includes(q.get('phase'))?Number(q.get('phase')):3;
   const seasons=d.hub.stops.some(s=>s.seasonal)||d.hub.lines.some(l=>l.seasonal||l.type==='seasonal');
-  const net=makeNetwork(d.hub,{design,phase,seasonal:seasons&&q.get('season')==='on'});
+  const seasonalLink=['stop','from','to'].some(k=>d.hub.stops.some(s=>s.key===q.get(k)&&s.seasonal));
+  const net=makeNetwork(d.hub,{design,phase,seasonal:seasons&&(q.get('season')==='on'||(!q.has('season')&&seasonalLink))});
   const cover=coverage(net),stops=new Map(net.stops.map(s=>[s.key,s]));
   const line=net.lines.find(l=>l.id===q.get('line'));
   const reviews=new Map(d.hub.lines.flatMap(l=>l.segments.filter(s=>s.review).map(s=>[s.id,s.review])));
   const stop=stops.get(q.get('stop'));
   const from=stops.get(q.get('from')),to=stops.get(q.get('to'));
   const area=isDubai&&!line&&!stop&&!from&&!to?closeUps.get(q.get('focus')):null;
-  const trip=from&&to?planTrip(net,from.key,to.key):null;
+  const proposal=from&&to?planTrip(net,from.key,to.key):null;
+  const continuous=proposal&&planTrip(net,from.key,to.key,{continuousOnly:true});
+  const compare=continuous&&JSON.stringify(continuous.legs)!==JSON.stringify(proposal.legs);
+  const trip=compare&&q.get('journey')==='proposal'?proposal:continuous||proposal;
   const segments=net.lines.flatMap(l=>l.segments),missing=segments.filter(s=>s.schematic).length;
   const used=new Set(trip?.legs.flatMap(l=>l.segmentIds)||[]);
   const focus=[],paths=[],pins=[],highlight=new Set(),seen=new Map();
   if(phased)body+='<div class="tabs small">'+[1,2,3].map(n=>tab(here({phase:n,line:null,stop:null,from:null,to:null}),['At launch','Phase 2','Full network'][n-1],phase===n)).join('')+'</div>';
   if(seasons)body+=btn(here({season:net.seasonal?null:'on',from:null,to:null,line:null,stop:null}),(net.seasonal?'✓ ':'+ ')+'Seasonal lines','chip');
   if(isDubai){
-    body+='<div class="tabs small closeups" role="group" aria-label="Map area">'+[[null,['All Dubai']],...[...closeUps].filter(([k])=>k!=='bridge')].map(([k,[name]])=>
+    body+='<div class="tabs small closeups" role="group" aria-label="Map area">'+[[null,['All Dubai']],...closeUps].map(([k,[name]])=>
       tab(here({focus:k,from:null,to:null,stop:null,line:null}),name,k?area===closeUps.get(k):!area)).join('')+'</div>';
     if(area===closeUps.get('palm'))body+='<p class="risk">Only Atlantis services enter the Palm. Clearance at the west bridge is unverified.</p>';
     if((area===closeUps.get('creek')||area===closeUps.get('bridge'))&&segments.some(s=>s.water_parts))body+='<p class="risk">Two services have a gap at Floating Bridge. Passage remains unverified.</p>';
@@ -145,9 +152,9 @@ function service(c,d,q,body){
   }
   body+='<div class="summary"><span><strong>'+net.lines.length+'</strong> lines</span><span><strong>'+net.stops.length+'</strong> stops</span><span><strong>'+cover.connected+'/'+cover.total+'</strong> pairs</span></div>';
   if(missing||segments.some(s=>s.water_parts)){
-    const continuous=coverage(net,{continuousOnly:true}).connected;
-    body+=text('Of '+cover.connected+' modelled pairs, '+continuous+' have a continuous map path.'+
-      (segments.some(s=>s.water_parts)?' The other '+(cover.connected-continuous)+' depend on Floating Bridge.':''));
+    const mappedCount=coverage(net,{continuousOnly:true}).connected;
+    body+=text('Of '+cover.connected+' modelled pairs, '+mappedCount+' have a continuous map path.'+
+      (segments.some(s=>s.water_parts)?' The other '+(cover.connected-mappedCount)+' depend on Floating Bridge.':''));
   }
   if(!line&&!stop&&!trip&&net.stops.some(s=>s.terminal_review)){
     const names=net.stops.filter(s=>s.terminal_review).map(s=>compact(s.name)).join(', ');
@@ -162,22 +169,31 @@ function service(c,d,q,body){
      btn(here({from:stop.key,stop:null,line:null,to:null}),'Plan from here →','action')+'</div>';
   }
   if(line){
+    const sharedWith=net.lines.filter(other=>other!==line&&other.segments.some(seg=>line.segments.some(s=>
+      !s.schematic&&!seg.schematic&&s.water_path.length>1&&
+      (JSON.stringify(s.water_path)===JSON.stringify(seg.water_path)||JSON.stringify(s.water_path)===JSON.stringify([...seg.water_path].reverse())))));
     const total=line.segments.reduce((n,s)=>n+(s.mapped_nm||0),0);
     body+='<div class="detail">'+btn(here({line:null}),'×','dismiss','aria-label="Clear line"')+
        '<strong>'+html(line.name)+'</strong>'+text(line.stops.length+' stops'+(total&&line.segments.every(s=>s.mapped_nm&&!s.water_parts)?' · '+total.toFixed(1)+' nmi of mapped segments':''))+
        (line.segments.some(s=>s.terminal_review)?'<p class="risk">Indicative pier · boarding location unconfirmed</p>':'')+
        (line.segments.some(s=>s.distance_review&&!s.water_parts)?text('A mapped leg differs from the planned distance by more than 25%. Timing is under review.'):'')+
        bridgeNote(line.segments)+
+       (sharedWith.length?text('Also using this channel')+sharedWith.map(l=>btn(here({line:l.id}),html(l.name),'chip')).join(' '):'')+
        line.segments.filter(s=>s.schematic).map(s=>text(compact(stops.get(s.from).name)+' → '+compact(stops.get(s.to).name)+' · '+(reviews.get(s.id)||'Path review pending'))).join('')+
        line.stops.map(k=>btn(here({stop:k}),html(stops.get(k).name),'station')).join('')+'</div>';
   }
   const opts=[['','Select station'],...net.stops.map(s=>[s.key,compact(s.name)]).sort((a,b)=>a[1].localeCompare(b[1]))];
-  body+=sect('Plan a journey')+'<div class="itinerary">'+select('from','From',opts,from?.key)+btn(here({from:to?.key,to:from?.key,line:null,stop:null}),'⇄','swap','aria-label="Swap stations"')+select('to','To',opts,to?.key)+'</div>';
+  body+=sect('Plan a journey')+'<div class="itinerary">'+select('from','From',opts,from?.key)+btn(here({from:to?.key,to:from?.key,line:null,stop:null}),'<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h15l-4-4M18 14H3l4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>','swap','aria-label="Swap stations"')+select('to','To',opts,to?.key)+'</div>';
   if(from||to){
     body+='<div class="detail">'+btn(here({from:null,to:null}),'×','dismiss','aria-label="Clear journey"');
     if(trip){
       const usedSegments=segments.filter(s=>used.has(s.id));
-      const pending=usedSegments.some(s=>s.terminal_review||s.water_parts||s.distance_review||s.schematic);
+      const pending=usedSegments.some(s=>s.terminal_review||s.water_parts||s.distance_review||s.schematic||s.bridge_review);
+      if(compare)body+='<div class="tabs small compare" aria-label="Journey options">'+
+        tab(here({journey:null}),'Continuous path',trip===continuous)+
+        tab(here({journey:'proposal'}),'With gap',trip===proposal)+'</div>';
+      if(!continuous)body+='<p class="risk">No continuous mapped path. Only the proposed legs are shown.</p>';
+      if(compare&&trip===continuous)body+='<p class="path-note">'+(isDubai?'Avoids the Floating Bridge gap.':'Avoids gaps in the map.')+'</p>';
       body+='<strong>'+(pending?'Timing under review · ':'~'+trip.minutes+' min · ')+(trip.transfers===0?'Direct':trip.transfers===1?'1 change':trip.transfers+' changes')+'</strong>';
       for(const leg of trip.legs){
         const l=net.lines.find(l=>l.id===leg.lineId);
@@ -187,6 +203,7 @@ function service(c,d,q,body){
       if(usedSegments.some(s=>s.terminal_review))body+='<p class="risk">Indicative pier · boarding location unconfirmed</p>';
       if(usedSegments.some(s=>s.distance_review&&!s.water_parts))body+=text('A mapped leg differs from the planned distance by more than 25%.');
       body+=bridgeNote(usedSegments);
+      if(isDubai&&usedSegments.some(s=>s.water_parts))body+=btn(here({focus:'bridge',from:null,to:null,journey:null}),'Inspect Floating Bridge →','action');
       if(trip.schematic)body+=text('Part of this journey needs a path check. Only checked segments are drawn.');
     }else if(from&&to)body+=text(from===to?'Select two different stations.':'No permitted journey at this phase within '+net.maxTransfers+' changes.');
     else body+=text('Select the other station to see your journey.');
@@ -204,7 +221,7 @@ function service(c,d,q,body){
       if(on&&s.gap_pin&&!pins.some(p=>p.gap))pins.push({xy:s.gap_pin,title:'Floating Bridge',gap:true,size:area===closeUps.get('bridge')?3:6,color:gold,major:false,target:here({focus:'bridge',line:null,stop:null,from:null,to:null})});
       for(const [i,path] of (s.water_parts||[s.water_path]).entries()){
         if(on)focus.push(...path);
-        const k=[s.from,s.to].sort().join('/')+'/'+i;
+        const k=[s.from,s.to].sort().join('/')+'/'+i+'/'+l.id;
         const edge={path,color:l.color,width:on?(line||trip?3.5:2.65):1.75,muted:!on,target:here({line:l.id,stop:null,from:null,to:null})};
         if(seen.has(k)){if(on&&paths[seen.get(k)].muted)paths[seen.get(k)]=edge;continue}
         seen.set(k,paths.length);paths.push(edge);
@@ -220,7 +237,7 @@ function service(c,d,q,body){
   const bridge=area===closeUps.get('palm');
   const gap=pins.some(p=>p.gap)&&(!area||area===closeUps.get('creek')||area===closeUps.get('bridge'));
   if(bridge)pins.unshift({xy:[55.114,25.101834],title:'West bridge',size:6,color:gold,target:here({line:'PLM-1'})});
-  const shared=isDubai&&!line&&!trip&&!stop?sharedPaths(paths):[];
+  const shared=!line&&!trip&&!stop?sharedPaths(paths):[];
   // Draw selected services last where several lines follow the same channel.
   paths.sort((a,b)=>Number(b.muted)-Number(a.muted));
   return {body,service:true,paths:paths.concat(shared),pins,focus:stop?[xy(stop)]:area?area[1]:focus,zoom:stop?14:area===closeUps.get('bridge')?15.5:13,key:dot('#f4f7f6','Station')+'<span><em></em>Transfer</span>'+(line?dot(line.color,line.name):'')+
@@ -228,80 +245,108 @@ function service(c,d,q,body){
 }
 async function candidates(c,d,q,body,mode){
   const research=mode==='research',expand=mode==='expand',scope=q.get('scope')||'local';
-  const held=d.routes.filter(r=>!r.path);
-  const locations=held.filter(r=>r.location_review);
-  const locationNotes={
-    water:'Both docks are recorded in their cities.',
-    missing:'Both docks are recorded. The route is missing its city references.',
-    alias:'The route uses an older city name. Its docks are shown at their recorded locations.',
-    membership:'The docks are recorded. Their city is missing from the regional network.'
-  };
-  const coast=held.filter(r=>r.coastal_review||r.review);
-  const reasons=[...new Set(coast.map(r=>r.review).filter(Boolean))].sort();
-  const filters=[['','All links',d.routes],['held','Missing paths',held],['locations','Location review',locations],['coast','Coastal review',coast],
-    ...reasons.map(label=>[label,label,coast.filter(r=>r.review===label)])].filter(([, ,rows],i)=>!i||rows.length);
-  const chosen=filters.find(([key])=>key===q.get('review'))||filters[0];
-  const eligible=d.routes.filter(r=>r.path),showList=research?chosen[2]:expand?eligible.filter(r=>r.scope===scope):eligible.filter(r=>r.scope==='local');
-  const distinct=research?showList:showList.filter((r,i,a)=>i===a.findIndex(v=>(v.from===r.from&&v.to===r.to)||(v.from===r.to&&v.to===r.from)));
-  const ports=candidatePorts(distinct);
+  const view=inventoryView(d.routes,d.stops,q.get('review'),q.get('dock'));
+  const {counts,listed}=view,dock=research?view.dock:null;
+  const filtered=research&&!!view.key;
+  const groups=screenedGroups(d.routes.filter(r=>r.scope===(expand?scope:'local')));
+  const ports=candidatePorts(groups.flat());
   const shared=expand?[...ports.values()].filter(p=>p.routes.size>1).sort((a,b)=>b.routes.size-a.routes.size||a.title.localeCompare(b.title)):[];
   const port=shared.find(p=>p.id===q.get('port'));
-  const matches=port?distinct.filter(r=>port.routes.has(r.id)):distinct;
-  const selected=showList.find(r=>r.id===q.get('route')&&(!port||port.routes.has(r.id)));
-  const dock=d.stops.find(s=>s.id===q.get('dock'));
-  if(expand)body+='<div class="tabs small">'+[['local','Local'],['regional','Regional'],['international','International']].map(([k,l])=>tab(here({scope:k,route:null,port:null}),l,k===scope)).join('')+'</div>';
+  const matches=port?groups.filter(g=>port.routes.has(g[0].id)):groups;
+  const rows=research?view.rows:matches.flat();
+  const selected=rows.find(r=>r.id===q.get('route'));
+  const alt=selected&&research?alternativeFor(d,selected):null;
+  const study=alt?.kind==='study'&&q.get('alternate')==='study';
+  const clear={route:null,alternate:null};
+  const locationNotes={
+    water:'Both docks are recorded in their cities.',
+    missing:'These dock references have been restored.',
+    alias:'The route uses an older city name. Its docks are shown at their recorded locations.',
+    membership:'These docks were added to the regional group.'
+  };
+  if(expand)body+='<div class="tabs small">'+[['local','Local'],['regional','Regional'],['international','International']].map(([k,l])=>tab(here({scope:k,...clear,port:null}),l,k===scope)).join('')+'</div>';
   if(!research&&!expand)body+=text('This market has no published service plan. Explore screened route candidates and recorded boarding locations.');
   if(expand&&c.hub==='dubai'&&scope==='local'){
     const audited=d.routes.filter(r=>r.coastal_review);
     const cleared=audited.filter(r=>r.path).length;
     body+=text(cleared+' of '+audited.length+' previously mapped local links passed the coastal review. The remaining '+(audited.length-cleared)+' are listed under Research.');
-    if(eligible.some(r=>r.bridge_review))body+='<p class="risk">Bridge clearance is unverified on some links. Select a link for details.</p>';
+    if(rows.some(r=>r.bridge_review))body+='<p class="risk">Bridge clearance is unverified on some links. Select a link for details.</p>';
     body+=btn(url(cityURL(c),{view:'research',review:'coast'}),'Review held coastal links →','action');
   }
   if(research){
-    body+=text('Select a link to inspect it. Gold points mark recorded locations for a missing path. They do not confirm pier access.');
-    if(held.length)body+=select('review','Review status',filters.map(([key,name,rows])=>[key,name+' · '+rows.length]),chosen[0]);
+    body+=select('review','Review status',view.filters.map(([key,name,links])=>[key,name+' · '+links.length]),view.key);
+    if(filtered&&!selected){
+      body+='<div class="inventory-counts">'+[[view.records.length,'held links'],[listed.length,'local docks'],[view.absent,'no public pins']].map(([n,title])=>'<div><strong>'+n+'</strong>'+title+'</div>').join('')+'</div>';
+      if(view.key==='coast'&&!dock){
+        const short={'No nearby checked water approach':'Water approach','Unresolved Palm bridge passage':'Palm bridges','Unresolved regional bridge passage':'Other bridges','Revised distance needs review':'Distance'};
+        body+='<div class="reasons">'+view.filters.slice(view.filters.findIndex(([k])=>k==='coast')+1).map(([k,title,links])=>btn(here({review:k,...clear,dock:null}),html(short[k]||title)+' <b>'+links.length+'</b>','reason')).join('')+'</div>';
+      }
+      if(!dock)body+=text('Select a gold dock to filter the list. A recorded position does not confirm access.');
+    }else if(!selected&&!dock)body+=text('Choose a link or filter the review list. Only screened paths can appear on the map.');
   }
   if(shared.length)body+=select('port','Shared terminals',[['','All terminals'],...shared.map(p=>[p.id,compact(p.title)+' · '+p.routes.size+' links'])],port?.id);
-  if(dock)body+='<div class="detail">'+btn(here({dock:null}),'×','dismiss','aria-label="Close location"')+'<strong>'+html(dock.name)+'</strong>'+text('Recorded location · '+dock.lat.toFixed(4)+', '+dock.lng.toFixed(4))+'</div>';
-  if(selected)body+='<div class="detail">'+btn(here({route:null}),'×','dismiss','aria-label="Clear route"')+'<strong>'+html(selected.from)+' → '+html(selected.to)+'</strong>'+
-    text(selected.status+(selected.distance?(selected.remodelled?' · mapped distance ':' · source estimate ')+selected.distance+' nmi':'')+(selected.fare?' · model fare $'+selected.fare:''))+
-    (selected.terminal_review?'<p class="risk">Indicative pier · boarding location unconfirmed</p>':'')+
-    (selected.bridge_review?'<p class="risk">'+html(selected.bridge_review)+'</p>':'')+
-    (selected.approach?text('The displayed line ends at the screened water approaches.'):!selected.path?text(locationNotes[selected.location_review]?locationNotes[selected.location_review]+' No water path has been verified.':selected.review||'Geometry withheld pending review.'):'')+'</div>';
-  const max=expand||research?matches.length:6;
-  body+=sect(research?'Research inventory':expand?'Candidate links':'Selected candidates',Math.min(matches.length,max));
-  if(!matches.length)body+=text('No matching links. Select Research for recorded locations and pending paths.');
-  body+=matches.slice(0,max).map(r=>row(here({route:r.id,dock:null}),r.from+' → '+r.to,(r.review||r.status)+(r.distance&&!r.review?' · '+r.distance+' nmi':''),r.path?mint:muted)).join('');
-  body+=text('Distances are study estimates unless marked as modelled water paths. Depth and operating access require separate checks.');
-  const display=selected?[selected]:research?[]:matches.slice(0,expand?(c.hub==='dubai'||port?matches.length:10):6);
-  const paths=display.filter(r=>r.path).map(r=>routePath(r,!!selected));
-  const pins=[];
-  for(const marker of candidatePorts(display).values()){
-    const hub=expand&&ports.get(marker.id).routes.size>1;
-    const active=marker.id===port?.id;
-    pins.push({xy:marker.xy,title:compact(marker.title),color:active?gold:mint,size:hub?5:4,major:hub,
-      target:hub?here({port:active?null:marker.id,route:null}):here({route:[...marker.routes][0]})});
-  }
-  const inspected=research&&selected&&!selected.path?d.stops.filter(s=>selected.endpoints?.includes(s.id)):[];
-  // A held intercity route stores only IDs. Fetch the other city's public
-  // stops on demand and keep its marker linked to its own city page.
-  if(research&&selected&&!selected.path&&selected.endpoints?.length>inspected.length){
+  if(dock&&!selected)body+='<div class="detail">'+btn(here({dock:null,...clear}),'×','dismiss','aria-label="Close location"')+'<strong>'+html(dock.name)+'</strong>'+text('Recorded location · '+dock.lat.toFixed(4)+', '+dock.lng.toFixed(4))+
+    text(rows.length+' links under review at this dock.')+'</div>';
+  // Resolve only exact public endpoints. Never substitute a nearby port,
+  // another city marker or an artificial straight line for a missing end.
+  const held=research&&selected&&!selected.path;
+  const inspected=held?d.stops.filter(s=>selected.endpoints?.includes(s.id)):[];
+  if(held&&selected.endpoints?.length>inspected.length){
     const otherId=selected.a===c.id?selected.b:selected.a;
     if(otherId!==c.id&&cities.has(otherId)){
       const other=await get('data/'+encodeURIComponent(otherId));
       for(const stop of other.stops)if(stop.cityId===otherId&&selected.endpoints.includes(stop.id)&&!inspected.some(s=>s.id===stop.id))inspected.push(stop);
     }
   }
-  const dockURL=s=>s.cityId===c.id?here({view:'research',dock:s.id,route:null}):url(cityURL(cities.get(s.cityId)),{view:'research',dock:s.id});
-  const listed=inspected.length?inspected:d.stops;
-  if(research||!matches.length)body+=sect(inspected.length?'Recorded endpoints':'Locations',listed.length)+listed.map(s=>row(dockURL(s),s.name)).join('');
-  for(const s of inspected)pins.push({xy:xy(s),title:compact(s.name),major:true,color:gold,size:6,
-    target:dockURL(s)});
+  const dockURL=s=>s.cityId===c.id?here({view:'research',dock:s.id,...clear}):url(cityURL(cities.get(s.cityId)),{view:'research',dock:s.id});
+  if(selected){
+    body+='<div class="detail route-detail">'+btn(here(clear),'×','dismiss','aria-label="Clear route"')+
+      '<strong>'+html(selected.from)+' → '+html(selected.to)+'</strong>'+
+      text(selected.status+(selected.path&&selected.distance?(selected.remodelled?' · mapped distance ':' · source estimate ')+selected.distance+' nmi':'')+(selected.path&&selected.fare?' · model fare $'+selected.fare:''))+
+      (selected.terminal_review?'<p class="risk">Indicative pier · boarding location unconfirmed</p>':'')+
+      (selected.bridge_review?'<p class="risk">'+html(selected.bridge_review)+'</p>':'')+
+      (selected.approach?text('The displayed line ends at the screened water approaches.'):!selected.path?text(locationNotes[selected.location_review]?locationNotes[selected.location_review]+' No water path has been verified.':selected.review||'Geometry withheld pending review.'):'');
+    if(held){
+      body+='<p class="risk">'+['No public endpoint pins.','One of two endpoint pins is public.','Both endpoints are recorded.'][inspected.length]+' Direct path withheld.</p>';
+      if(alt?.kind==='service')body+='<div class="option-card"><b>Change at Dubai Harbour</b>'+text('Two proposed services connect these stops. West Crescent bridge clearance and timing remain unverified.')+btn(url(cityURL(c),{from:alt.from,to:alt.to}),'View the one-change journey →','action')+'</div>';
+      if(alt?.kind==='study'){
+        body+='<div class="option-card"><b>Two separate legs via Canal 1</b>'+text('These screened candidates meet at the same water approach. No transfer or service is confirmed.')+
+          (study?alt.legs.map((r,i)=>'<div class="leg">'+dot(i?gold:mint,compact(r.from)+' → '+compact(r.to))+'</div>').join(''):'')+
+          btn(here({alternate:study?null:'study'}),study?'Hide study paths':'Compare screened legs →','action')+'</div>';
+      }
+    }
+    body+='</div>';
+  }
+  const rowFor=r=>row(here({route:r.id,alternate:null}),r.from+' → '+r.to,(r.review||r.status)+(r.path&&r.distance&&!r.review?' · '+r.distance+' nmi':''),r.path?mint:gold);
+  const panels=research?rows:expand?matches:matches.slice(0,6);
+  body+=sect(research?'Research inventory':expand?'Candidate links':'Selected candidates',panels.length);
+  if(!panels.length)body+=text(dock?'No matching held links at this dock. Close the location to see all records.':research?'No matching records.':'No screened candidates in this group. See Research for recorded locations.');
+  if(research)body+=rows.map(rowFor).join('');
+  else body+=panels.map(g=>g.length===1?rowFor(g[0]):'<details class="pair" '+(g.includes(selected)?'open':'')+'><summary>'+html(g[0].from+' / '+g[0].to)+' · '+g.length+' records</summary>'+g.map(rowFor).join('')+'</details>').join('');
+  const display=study?alt.legs:selected?[selected]:research?[]:panels.flat();
+  const paths=display.filter(r=>r.path).map((r,i)=>study?{...routePath(r,true),color:i?gold:mint,target:url(cityURL(c),{view:'expand',route:r.id})}:routePath(r,!!selected));
+  const pins=[];
+  for(const marker of candidatePorts(display).values()){
+    const hub=expand&&ports.get(marker.id)?.routes.size>1;
+    const active=marker.id===port?.id;
+    pins.push({xy:marker.xy,title:compact(marker.title),color:active?gold:mint,size:hub?5:4,major:hub,
+      target:study?here({alternate:null}):hub?here({port:active?null:marker.id,...clear}):here({route:[...marker.routes][0]})});
+  }
+  const markers=held?inspected:research&&!selected?listed:!research&&!rows.length?d.stops:[];
+  if((research||!rows.length)&&!study){
+    if(markers.length)body+=sect(held?'Recorded endpoints':'Locations',markers.length)+markers.map(s=>row(dockURL(s),s.name,filtered&&counts.has(s.id)?counts.get(s.id)+' links':'')).join('');
+    for(const s of markers){
+      const n=counts.get(s.id)||0;
+      pins.push({xy:xy(s),title:held||s===dock?compact(s.name):filtered&&!dock?compact(s.name)+' · '+n:'',
+        color:held||filtered||s===dock?gold:muted,major:!!held||s===dock||filtered&&n>2,
+        size:held||s===dock?6:filtered?Math.min(7,3.5+n*.55):3.5,muted:!!dock&&s!==dock,target:dockURL(s)});
+    }
+  }
+  body+=text('Planning only. Confirm channel depth, access and clearance separately.');
+  if(!pins.length&&!research)pins.push(cityPin(c));
   const focus=pins.map(p=>p.xy).concat(paths.flatMap(p=>p.path));
-  if((research&&!selected)||!pins.length)for(const s of d.stops)pins.push({xy:xy(s),title:dock===s?s.name:'',color:s===dock?gold:muted,major:s===dock,size:s===dock?7:3.5,target:here({view:'research',dock:s.id,route:null})});
-  if(!pins.length)pins.push(cityPin(c));
-  return {body,service:inspected.length>0,paths,pins,focus:dock?[xy(dock)]:focus.length?focus:pins.map(p=>p.xy),zoom:dock?14:11,key:inspected.length?dot(gold,'Recorded location'):dot(mint,'Candidate link')+(shared.length?'<span><em></em>Shared terminal</span>':dot(muted,'Location'))};
+  const key=study?dot(mint,'First candidate')+dot(gold,'Second candidate'):held&&!pins.length?'No public endpoints · Path withheld':held||filtered?dot(gold,held?'Recorded location':'Recorded dock · held links'):research&&!selected?dot(muted,'Recorded location'):dot(mint,'Candidate link')+(shared.length?'<span><em></em>Shared terminal</span>':dot(muted,'Location'));
+  return {body,service:!!(study||held||filtered||dock),paths,pins,focus:dock&&!selected?[xy(dock)]:focus.length?focus:[xy(c)],zoom:dock&&!selected?14:11,key};
 }
 async function cityView(c,q){
   const d=await get('data/'+encodeURIComponent(c.id)), group=markets.get(c.clusterId);
@@ -315,6 +360,9 @@ async function cityView(c,q){
 const map=chart(navigate);
 function navigate(to,replace=false){
   if(!to)return;
+  const previous=location.pathname+location.search;
+  panelOffsets.set(previous,$('side').scrollTop);
+  if(panelOffsets.size>60)panelOffsets.delete(panelOffsets.keys().next().value);
   if(replace)history.replaceState({},'',to);
   else if(to!==location.pathname+location.search)history.pushState({},'',to);
   $('search').value='';closeSearch();$('search').blur();
@@ -342,9 +390,11 @@ async function render(){
     const {pins,paths=[],focus=pins.map(p=>p.xy)}=view;
     map.show({...view,pins,paths,focus});
     const panel=$('side'),detail=panel.querySelector('.detail');
-    if(detail&&panel.clientHeight<460){
+    const offset=panelOffsets.get(location.pathname+location.search);
+    if(!detail&&offset!==undefined)panel.scrollTop=offset;
+    else if(detail&&(panel.clientHeight<460||detail.getBoundingClientRect().bottom>panel.getBoundingClientRect().bottom)){
       const start=detail.getBoundingClientRect().top-panel.getBoundingClientRect().top;
-      panel.scrollTop=Math.max(0,start-(q.get('from')||q.get('to')?98:12));
+      panel.scrollTop=Math.max(0,start-(q.get('from')||q.get('to')?(panel.clientHeight<460?98:133):12));
     }
   }catch(e){
     if(id!==rev)return;
@@ -353,10 +403,10 @@ async function render(){
   }
 }
 function closeSearch(){searchRev++;$('matches').hidden=true;$('search').setAttribute('aria-expanded','false');$('search').removeAttribute('aria-activedescendant');active=-1}
-const destination=p=>p.type==='city'?cityURL(p):p.type==='cluster'?clusterURL(p):p.type==='region'?regionURL(p):url('/city/'+p.cityId,p.station?{stop:p.id}:{view:'research',dock:p.id});
+const destination=p=>p.type==='city'?cityURL(p):p.type==='cluster'?clusterURL(p):p.type==='region'?regionURL(p):url('/city/'+p.cityId,p.station?{stop:p.id,season:p.seasonal?'on':null}:{view:'research',dock:p.id});
 function results(list){
   hits=list;active=-1;
-  $('matches').innerHTML=list.length?list.map((p,i)=>btn(destination(p),'<span>'+html(p.name)+'</span><small>'+html(p.type==='stop'?cities.get(p.cityId)?.name||'Location':p.type==='cluster'?'Area':p.type)+'</small>','option','id="match'+i+'" role="option"')).join(''):'<p class="note">No matching place</p>';
+  $('matches').innerHTML=list.length?list.map((p,i)=>btn(destination(p),'<span>'+html(p.name)+'</span><small>'+html(p.type==='stop'?(cities.get(p.cityId)?.name||'Location')+(p.seasonal?' · Seasonal':''):p.type==='cluster'?'Area':p.type)+'</small>','option','id="match'+i+'" role="option"')).join(''):'<p class="note">No matching place</p>';
   $('matches').hidden=false;$('search').setAttribute('aria-expanded','true');
 }
 async function search(){
@@ -386,7 +436,7 @@ document.addEventListener('click',e=>{
 });
 $('side').onchange=e=>{
   const k=e.target.dataset.change;
-  if(k)navigate(here({[k]:e.target.value,stop:null,line:null,route:null,dock:null}));
+  if(k)navigate(here({[k]:e.target.value,stop:null,line:null,route:null,dock:null,alternate:null,journey:null,focus:null}));
 };
 window.onpopstate=render;
 $('handle').onclick=()=>$('handle').setAttribute('aria-expanded',document.body.classList.toggle('expanded'));

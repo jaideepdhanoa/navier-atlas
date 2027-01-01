@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {approvedAlternativeSource} from './alternative-source.mjs';
 import {checkedHub} from './attach.mjs';
 import {inventory,checked,excludedIds} from './screen.mjs';
 import {locationReview} from './location-review.mjs';
@@ -65,7 +66,7 @@ function addHub(reg,service,name){
     reg.cities.push(city);cl.cityIds.push(id);reg.cityByNode[id]=id;
   }
   city.hub=service.id;
-  const network=makeNetwork(service,{seasonal:true});
+  const network=makeNetwork(service,{seasonal:false});
   city.lines=network.lines.length;city.stations=network.stops.length;
   return id;
 }
@@ -125,7 +126,8 @@ export function buildExplorer(out=path.join(base,'_dist')){
     const from=cleanName(p.from_label||byId.get(a)?.name),to=cleanName(p.to_label||byId.get(b)?.name);
     const econ=money.get(p.id);
     const route={id:p.id,from:from||'Origin',to:to||'Destination',a,b,scope:p.trip_scope==='cross_border'?'international':a===b?'local':'regional',
-      distance:r.mapped??(Number.isFinite(p.distance_nm)?p.distance_nm:null),remodelled:!!r.mapped||undefined,weight:p.traffic_weight||0,
+      alternativeSource:approvedAlternativeSource(p,f.geometry)||undefined,
+      distance:r.path&&a&&b?(r.mapped??(Number.isFinite(p.distance_nm)?p.distance_nm:null)):undefined,remodelled:!!r.mapped||undefined,weight:p.traffic_weight||0,
       review:r.review,bridge_review:r.bridge_review,terminal_review:r.terminal_review,
       // IDs are public stop references only. Never send held line coordinates.
       endpoints:!r.path?[p.from,p.to].filter(id=>reg.cityByNode[id]&&!excludedIds.has(id)):undefined,
@@ -147,13 +149,13 @@ export function buildExplorer(out=path.join(base,'_dist')){
     c.screened=d.routes.filter(r=>r.path).length;
     d.routes.sort((a,b)=>Number(!!b.path)-Number(!!a.path)||b.weight-a.weight||a.from.localeCompare(b.from));
     write('network/data/'+safeId(c.id)+'.json',d);
-    for(const stop of d.hub?.stops||[])if(!stop.exec_only)stations.push({id:stop.key,name:stop.label,cityId:c.id,lng:stop.lng,lat:stop.lat,station:true});
+    for(const stop of d.hub?.stops||[])if(!stop.exec_only)stations.push({id:stop.key,name:stop.label,cityId:c.id,lng:stop.lng,lat:stop.lat,station:true,seasonal:stop.seasonal||undefined});
   }
   reg.cities.sort((a,b)=>a.name.localeCompare(b.name));
   write('network/places.json',{...pick(reg,'cities clusters aliases regions'),stops:stations});
   write('network/docks.json',reg.stops);
   write('network/links.json',intercity);
-  for(const file of ['explorer.css','app.mjs','chart.mjs','registry.mjs','planner.mjs']){
+  for(const file of ['explorer.css','app.mjs','chart.mjs','registry.mjs','planner.mjs','alternatives.mjs','explore.mjs']){
     fs.copyFileSync(path.join(base,'network',file),path.join(out,'network',file));
   }
   const vendor=path.join(base,'scripts/preflight/node_modules/maplibre-gl');

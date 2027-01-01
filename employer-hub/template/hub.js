@@ -623,7 +623,9 @@ import { makeNetwork, planTrip } from './planner.mjs';
   }
 
   function findTrip(fromKey, toKey) {
-    const trip = planTrip(service, fromKey, toKey);
+    const proposal = planTrip(service, fromKey, toKey);
+    const continuous = proposal && planTrip(service, fromKey, toKey, { continuousOnly: true });
+    const trip = continuous || proposal;
     if (!trip) return null;
     const steps = [], paths = [];
     let requiredPhase = 1;
@@ -657,7 +659,8 @@ import { makeNetwork, planTrip } from './planner.mjs';
       from: fromKey, to: toKey, fromLabel: nodesByKey[fromKey].label, toLabel: nodesByKey[toKey].label,
       steps, paths, requiredPhase, requiredPhaseLabel: phaseLabels[requiredPhase - 1],
       transfers: trip.transfers, transferTotal: trip.transferMinutes, totalNavier: trip.minutes,
-      timingPending: steps.some(s => s.terminalReview || s.gap || s.revisedDistance || s.schematic),
+      avoidsGap: !!continuous && JSON.stringify(continuous.legs) !== JSON.stringify(proposal.legs),
+      timingPending: steps.some(s => s.terminalReview || s.bridgeReview || s.gap || s.revisedDistance || s.schematic),
       waterTotal: trip.minutes - trip.transferMinutes, schematic: steps.some(s => s.schematic),
     };
   }
@@ -790,7 +793,7 @@ import { makeNetwork, planTrip } from './planner.mjs';
           : '';
     const xferNote =
       trip.transfers > 0
-        ? `${trip.transfers} transfer${trip.transfers > 1 ? 's' : ''} · ${trip.transferTotal} min at hub${trip.transfers > 1 ? 's' : ''}`
+        ? `${trip.transfers} transfer${trip.transfers > 1 ? 's' : ''}` + (trip.timingPending ? '' : ` · ${trip.transferTotal} min at hub${trip.transfers > 1 ? 's' : ''}`)
         : 'Direct · no transfer';
     const phaseNote =
       trip.requiredPhase > 1 && trip.requiredPhaseLabel
@@ -804,7 +807,7 @@ import { makeNetwork, planTrip } from './planner.mjs';
             <div><strong>Transfer at ${s.label}</strong>
               <div style="margin-top:3px;font-size:12px;color:var(--text-2)">Change to <span class="line-dot" style="background:${s.toColor}"></span>${s.toLine}</div>
             </div>
-            <span class="mins">~${s.mins} min</span>
+            <span class="mins">${trip.timingPending ? 'Pending' : '~' + s.mins + ' min'}</span>
           </div>`;
         }
         return `<div class="trip-step">
@@ -823,6 +826,8 @@ import { makeNetwork, planTrip } from './planner.mjs';
       <div class="trip-title">${trip.fromLabel} → ${trip.toLabel}</div>
       <p class="trip-sub">${xferNote}</p>
       ${phaseNote}
+      ${trip.avoidsGap ? '<p class="trip-phase-note">This option follows a continuous mapped path around a gap in the proposed network.</p>' : ''}
+      ${trip.steps.some(s => s.gap) ? '<p class="trip-phase-note">No continuous mapped path. Passage at Floating Bridge is unverified.</p>' : ''}
       ${trip.steps.some(s => s.terminalReview) ? '<p class="trip-phase-note">Indicative pier · boarding location unconfirmed</p>' : ''}
       ${[...new Set(trip.steps.map(s => s.bridgeReview).filter(Boolean))].map(note => '<p class="trip-phase-note">' + note + '</p>').join('')}
       ${trip.steps.some(s => s.revisedDistance && !s.gap) ? '<p class="trip-phase-note">A mapped leg differs from the planned distance by more than 25%.</p>' : ''}

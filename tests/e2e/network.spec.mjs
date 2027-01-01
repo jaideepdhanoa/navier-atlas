@@ -130,4 +130,95 @@ for(const [name,width,height] of [['desktop',1440,900],['phone',390,844]]){
       if(errors.length)console.log(errors);
     }
   });
+
+  test(name+' continuous journeys, coastal evidence and seasonal station links',async({page})=>{
+    if(process.env.MAP_ASSET_FIXTURE)await (await import(process.env.MAP_ASSET_FIXTURE)).replay(page);
+    await page.setViewportSize({width,height});
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    const visit=path=>page.goto(path,{waitUntil:'domcontentloaded'});
+    const button=name=>page.getByRole('button',{name,exact:true});
+    const detail=page.locator('#side .detail');
+    const dubai='/city/dubai-uae';
+
+    await visit(dubai+'?from=business-bay&to=mina-rashid');
+    await expect(button('Continuous path')).toHaveAttribute('aria-pressed','true');
+    await expect(detail).toContainText('Avoids the Floating Bridge gap');
+    await expect(detail).toContainText('Timing under review');
+    await expect(detail).toContainText('2 changes');
+    await expect(detail.locator('.leg')).toHaveCount(3);
+    await expect(detail).toContainText('Bluewaters');
+    await expect(detail).toContainText('Atlantis');
+    await button('With gap').click();
+    await expect(page).toHaveURL(/journey=proposal/);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await expect(button('With gap')).toHaveAttribute('aria-pressed','true');
+    await expect(detail.locator('.leg')).toHaveCount(1);
+    await expect(detail).toContainText('Floating Bridge');
+    await expect(detail).toContainText('Timing under review');
+    await expect(button('Inspect Floating Bridge →')).toBeVisible();
+    await button('Continuous path').click();
+    await expect(page).not.toHaveURL(/journey=proposal/);
+    await expect(detail.locator('.leg')).toHaveCount(3);
+
+    const coast=dubai+'?view=research&review=coast';
+    const rows=page.locator('#side .row[data-go*="route="]');
+    const record=id=>page.locator('#side .row[data-go*="route='+id+'"]');
+    await visit(coast);
+    await expect(page.locator('.inventory-counts strong').first()).toHaveText('37');
+    await expect(rows).toHaveCount(37);
+    const reasons=page.locator('.reasons .reason');
+    await expect(reasons).toHaveCount(4);
+    for(const [label,count] of [['Water approach',29],['Palm bridges',4],['Other bridges',1],['Distance',3]]){
+      await expect(reasons.filter({hasText:label}).locator('b')).toHaveText(String(count));
+    }
+    await reasons.filter({hasText:'Palm bridges'}).click();
+    await expect(rows).toHaveCount(4);
+    const noPins=record('rn-e437a388ec3c');
+    await expect(noPins).not.toContainText('nmi');
+    await noPins.click();
+    await expect(detail).toContainText('No public endpoint pins');
+    await expect(detail).toContainText('Direct path withheld');
+    await expect(detail).not.toContainText(/nmi|model fare/i);
+    await expect(page.locator('#key')).toContainText('No public endpoints');
+    await expect(page.locator('#mapLabels button')).toHaveCount(0);
+    await expect(page.locator('#side .row[data-go*="dock="]')).toHaveCount(0);
+
+    await record('rn-842804312dbf').click();
+    await expect(detail).toContainText('Change at Dubai Harbour');
+    await expect(detail).toContainText('Direct path withheld');
+    await button('View the one-change journey →').click();
+    await expect(page.locator('select[data-change=from]')).toHaveValue('atlantis');
+    await expect(page.locator('select[data-change=to]')).toHaveValue('world-islands');
+    await expect(detail).toContainText('1 change');
+    await expect(detail).toContainText('clearance unverified');
+    await expect(detail.locator('.leg')).toHaveCount(2);
+
+    await visit(coast+'&route=rn-6f36bd0bce18');
+    await expect(detail).toContainText('Two separate legs via Canal 1');
+    await expect(detail).toContainText('No transfer or service is confirmed');
+    await expect(detail.locator('.leg')).toHaveCount(0);
+    await button('Compare screened legs →').click();
+    await expect(page).toHaveURL(/alternate=study/);
+    await expect(detail.locator('.leg')).toHaveCount(2);
+    await expect(detail).toContainText('Direct path withheld');
+    await expect(detail).not.toContainText(/nmi|model fare/i);
+    await expect(page.locator('#key')).toContainText('Second candidate');
+    await button('Hide study paths').click();
+    await expect(detail.locator('.leg')).toHaveCount(0);
+    await expect(page).not.toHaveURL(/alternate=study/);
+
+    // A saved link can predate the seasonal query parameter.
+    await visit('/city/new-york-harbor-usa?stop=montauk');
+    await expect(detail.locator('strong')).toHaveText('Montauk');
+    await expect(detail).toContainText('East End Seasonal');
+    await expect(page.locator('.chip')).toContainText('✓ Seasonal lines');
+    await page.locator('.chip').click();
+    await expect(detail).toHaveCount(0);
+    await page.locator('#search').fill('Montauk');
+    await page.locator('#matches .option').filter({hasText:'Seasonal'}).first().click();
+    await expect(page).toHaveURL(/season=on/);
+    await expect(detail.locator('strong')).toHaveText('Montauk');
+    expect(errors).toEqual([]);
+  });
 }

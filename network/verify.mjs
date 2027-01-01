@@ -29,6 +29,7 @@ function checkCandidate(route) {
   assert(!p.exec_only&&!p.internal&&!p._quarantine&&!p.partner_overlay&&!p.render_hidden&&p.enabled!==false&&p.relevance!=='hide',route.id);
   const expected=route.a&&route.b&&record.path||undefined;
   assert.deepEqual(route.path,expected,route.id);
+  if(!route.path)assert(!('distance' in route)&&!('fare' in route),'Held route with commercial figures '+route.id);
   if(record.mapped)assert(!('fare' in route)&&route.distance===record.mapped,route.id);
   assert.equal(route.bridge_review,record.bridge_review,route.id);
   assert.equal(route.terminal_review,record.terminal_review,route.id);
@@ -96,6 +97,10 @@ for(const city of places.cities){
     const audited=d.routes.filter(r=>r.coastal_review);
     assert.equal(audited.length,53);
     assert.equal(audited.filter(r=>r.path).length,16);
+    assert.equal(audited.filter(r=>!r.path&&r.review==='No nearby checked water approach').length,29);
+    assert.equal(audited.filter(r=>!r.path&&r.review==='Unresolved Palm bridge passage').length,4);
+    assert.equal(audited.filter(r=>!r.path&&r.review==='Unresolved regional bridge passage').length,1);
+    assert.equal(audited.filter(r=>!r.path&&r.review==='Revised distance needs review').length,3);
     for(const route of audited)assert(route.scope==='local'&&(route.path||route.review),route.id);
   }
   for(const route of d.routes)checkCandidate(route);
@@ -108,7 +113,7 @@ assert.equal(seen.size,Object.keys(water).length);
 assert.equal(hubCount,15);
 assert.equal([...seen].filter(id=>id.startsWith('dubai/')&&water[id].status==='pass').length,11);
 assert.equal([...seen].filter(id=>id.startsWith('bay-area/')&&water[id].status==='pass').length,24);
-for(const file of ['app.mjs','chart.mjs','registry.mjs','planner.mjs','explorer.css','maplibre-gl.js','maplibre-gl.css','maplibre-license.txt']){
+for(const file of ['app.mjs','alternatives.mjs','explore.mjs','chart.mjs','registry.mjs','planner.mjs','explorer.css','maplibre-gl.js','maplibre-gl.css','maplibre-license.txt']){
   assert(txt('network/'+file).length>0,file);
 }
 if(!process.argv.includes('--explorer-only')){

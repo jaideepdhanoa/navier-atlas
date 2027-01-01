@@ -157,10 +157,15 @@ function search(network, nodes, from, destination) {
   return best;
 }
 
-/** Modelled minutes = recorded segment times + one penalty per change. */
-export function planTrip(network, from, to) {
+/**
+ * Modelled minutes = recorded segment times + one penalty per change.
+ * With continuousOnly, remove schematic and split segments before searching
+ * so a slower continuous itinerary can still win. This is a map constraint,
+ * not confirmation of bridge clearance or service availability.
+ */
+export function planTrip(network, from, to, { continuousOnly = false } = {}) {
   if (from === to) return null;
-  const nodes = adjacency(network);
+  const nodes = adjacency(network, continuousOnly);
   if (!nodes.has(from) || !nodes.has(to)) return null;
   const result = search(network, nodes, from, to).get(to);
   if (!result) return null;
