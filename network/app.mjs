@@ -229,9 +229,15 @@ function service(c,d,q,body){
 function candidates(c,d,q,body,mode){
   const research=mode==='research',expand=mode==='expand',scope=q.get('scope')||'local';
   const held=d.routes.filter(r=>!r.path);
+  const locations=held.filter(r=>r.location_review);
+  const locationNotes={
+    missing:'Both docks are recorded. The route is missing its city references.',
+    alias:'The route uses an older city name. Its docks are shown at their recorded locations.',
+    membership:'The docks are recorded. Their city is missing from the regional network.'
+  };
   const coast=held.filter(r=>r.coastal_review||r.review);
   const reasons=[...new Set(coast.map(r=>r.review).filter(Boolean))].sort();
-  const filters=[['','All links',d.routes],['held','Missing paths',held],['coast','Coastal review',coast],
+  const filters=[['','All links',d.routes],['held','Missing paths',held],['locations','Location review',locations],['coast','Coastal review',coast],
     ...reasons.map(label=>[label,label,coast.filter(r=>r.review===label)])].filter(([, ,rows],i)=>!i||rows.length);
   const chosen=filters.find(([key])=>key===q.get('review'))||filters[0];
   const eligible=d.routes.filter(r=>r.path),showList=research?chosen[2]:expand?eligible.filter(r=>r.scope===scope):eligible.filter(r=>r.scope==='local');
@@ -261,7 +267,7 @@ function candidates(c,d,q,body,mode){
     text(selected.status+(selected.distance?(selected.remodelled?' · mapped distance ':' · source estimate ')+selected.distance+' nmi':'')+(selected.fare?' · model fare $'+selected.fare:''))+
     (selected.terminal_review?'<p class="risk">Indicative pier · boarding location unconfirmed</p>':'')+
     (selected.bridge_review?'<p class="risk">'+html(selected.bridge_review)+'</p>':'')+
-    (selected.approach?text('The displayed line ends at the screened water approaches.'):!selected.path?text(selected.review||'Geometry withheld pending review.'):'')+'</div>';
+    (selected.approach?text('The displayed line ends at the screened water approaches.'):!selected.path?text(locationNotes[selected.location_review]?locationNotes[selected.location_review]+' No water path has been verified.':selected.review||'Geometry withheld pending review.'):'')+'</div>';
   const max=expand||research?matches.length:6;
   body+=sect(research?'Research inventory':expand?'Candidate links':'Selected candidates',Math.min(matches.length,max));
   if(!matches.length)body+=text('No matching links. Select Research for recorded locations and pending paths.');

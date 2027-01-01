@@ -18,6 +18,8 @@ for(const phrase of rules('EXCLUSION-ALLOWLIST.txt'))payload=payload.replace(new
 for(const rule of rules('EXCLUSION-TOKENS.txt'))assert(!new RegExp(rule,'i').test(payload),'Public data failed the exclusion check at rule '+rules('EXCLUSION-TOKENS.txt').indexOf(rule));
 const water=JSON.parse(read(new URL('./water.json',import.meta.url)));
 const sources=new Map(inventory.map(f=>[f.properties.id,f.properties]));
+const locationChecks=new Set();
+const dockIds=new Map(json('network/docks.json').map(p=>[p.id,p]));
 const seen=new Set(),mapped=new Set(),audiences=new Set(),allRoutes=new Set();
 let hubCount=0,hydrated=0,bundles=0,copies=0,paths=0;
 function checkCandidate(route) {
@@ -29,7 +31,16 @@ function checkCandidate(route) {
   if(record.mapped)assert(!('fare' in route)&&route.distance===record.mapped,route.id);
   assert.equal(route.bridge_review,record.bridge_review,route.id);
   assert.equal(route.terminal_review,record.terminal_review,route.id);
-  if(route.endpoints)assert(!route.path&&route.endpoints.every(k=>[p.from,p.to].includes(k)&&!excludedIds.has(k)),route.id);
+  if(route.location_review){
+    assert(['alias','membership','missing'].includes(route.location_review),route.id);
+    assert(!route.path && !route.fare && !route.distance && !record.path,route.id);
+    assert.deepEqual(route.endpoints,[p.from||p.from_node||p.from_node_id,p.to||p.to_node||p.to_node_id]);
+    for(const [i,id] of route.endpoints.entries()){
+      assert(!excludedIds.has(id) && dockIds.has(id),route.id);
+      assert.equal(dockIds.get(id).cityId,i===0?route.a:route.b,route.id);
+    }
+    locationChecks.add(route.id);
+  }else if(route.endpoints)assert(!route.path&&route.endpoints.every(k=>[p.from,p.to].includes(k)&&!excludedIds.has(k)),route.id);
   if(record.dubai&&route.path)assert(route.a==='dubai-uae'&&route.b===route.a,route.id);
   allRoutes.add(route.id);
   if(route.path)mapped.add(route.id);
@@ -89,6 +100,8 @@ for(const city of places.cities){
   if(d.hub){hubCount++;checkHub(d.hub,true)}
 }
 json('network/links.json').forEach(checkCandidate);
+assert.equal(locationChecks.size,32,'Reconcile changes to the location register');
+assert.equal(allRoutes.size,inventory.length-616,'Reconcile changes to visibility and assignments');
 assert.equal(seen.size,Object.keys(water).length);
 assert.equal(hubCount,15);
 assert.equal([...seen].filter(id=>id.startsWith('dubai/')&&water[id].status==='pass').length,11);

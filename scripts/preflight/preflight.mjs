@@ -303,9 +303,19 @@ head('§3.8  partner scope drift (hub _map_scope vs CLUSTERS.json)');
   if (r.stderr) process.stderr.write(r.stderr);
   if (r.status !== 0) {
     fail(RELEASE
-      ? 'hub partner _map_scope stale — run: node scripts/sync-partner-map-scope.mjs'
-      : 'hub partner scope drift — run sync-partner-map-scope.mjs before RELEASE deploy');
+      ? 'hub partner _map_scope stale — review the proposed changes with node scripts/sync-partner-map-scope.mjs --dry'
+      : 'hub partner scope drift — reconcile the source before release');
   } else ok('partner scope aligned with live cluster inheritance');
+}
+
+if (RELEASE) {
+  head('Partner exclusions in the built maps and share pages');
+  const gate = spawnSync(process.execPath, ['scripts/verify-partner-boundaries.mjs', '_dist'],
+    {cwd: ROOT, encoding: 'utf8'});
+  if (gate.stdout) process.stdout.write(gate.stdout);
+  if (gate.stderr) process.stderr.write(gate.stderr);
+  if (gate.status !== 0) fail('partner boundary verification failed');
+  else ok('partner boundaries verified');
 }
 
 // ─── §3.6b · Reference partner browser visual QA ─────────────────────────────

@@ -38,6 +38,7 @@ import { buildStory } from './build-story.mjs';
 import { buildPartnersHub } from './build-partners-hub.mjs';
 import { injectCartoKey } from './carto-basemap.mjs';
 import { parseProfile, applyProfile, normalizeRouteBlob } from './build-profile.mjs';
+import { partnerBoundary } from './partner-boundaries.mjs';
 import { applyRouteDisplay } from './route-display.mjs';
 import {
   loadClusters, hubRolloutCities, isHubPartner, sealedRegistryKeys, MARKET_CLUSTER_ALIASES,
@@ -171,7 +172,7 @@ function scoper(FBT) {
     }
     return out;
   };
-  return { cityIds, cityIdOf, resolve };
+  return { cityIds, cityIdOf, resolve, parentOf: id => nodeIndex[id]?.parent_city_id };
 }
 
 // ---- scope the full data object to one partner ----
@@ -180,7 +181,11 @@ function scoper(FBT) {
 // pageKind: 'flat' | 'hub-index' | 'market' — drives PR3 route filtering + MAP_DISPLAY defaults.
 function scopeForPartner(data, slug, opts = {}) {
   const partner = data.PARTNERS[slug];
-  const { cityIdOf, resolve } = scoper(data.FEATURES_BY_TYPE);
+  const { cityIdOf, resolve, parentOf } = scoper(data.FEATURES_BY_TYPE);
+  const boundary = partnerBoundary(partner, clusterById);
+  const permittedRoutes = boundary.active
+    ? data.ROUTES.filter(f => boundary.allowsRoute(f.properties || {}, cityIdOf, parentOf))
+    : data.ROUTES;
   const keep = new Set();   // the page's footprint (phase cities by default; markets' cities for a hub)
   const citySrc = opts.keepCities || [].concat(
     ...((partner.phases || []).map(ph => ph.cities || [])),
@@ -188,7 +193,7 @@ function scopeForPartner(data, slug, opts = {}) {
     ...(partner.cities || []),
     ...((partner.end_state || {}).end_state_cities || []),
   );
-  for (const c of resolve(citySrc)) keep.add(c);
+  for (const c of resolve(citySrc)) if (boundary.allows(c)) keep.add(c);
   if (!keep.size) return { error: 'no cities resolved' };
 
   // End-state network = every city in the same REGION(s) as the rollout. The base atlas
@@ -232,7 +237,7 @@ function scopeForPartner(data, slug, opts = {}) {
   // Market + flat authority pages: rollout/phase cities only — no cluster inflation (dense UAE/Palm meshes).
   if (expandNetwork) {
     for (const id of Object.keys(cityRegion)) {
-      if (cityCluster[id] ? partnerClusters.has(cityCluster[id]) : fallbackRegions.has(cityRegion[id])) net.add(id);
+      if (boundary.allows(id) && (cityCluster[id] ? partnerClusters.has(cityCluster[id]) : fallbackRegions.has(cityRegion[id]))) net.add(id);
     }
   }
 
@@ -244,7 +249,7 @@ function scopeForPartner(data, slug, opts = {}) {
   const routesWithin = opts.routesWithin ?? (pageKind === 'market' || pageKind === 'flat');
   let ROUTES;
   if (inheritClusters && pageKind === 'hub-index' && (keep.size || partnerClusters.size)) {
-    ROUTES = (data.ROUTES || []).filter((f) => {
+    ROUTES = (permittedRoutes || []).filter((f) => {
       const p = f.properties || {};
       if (p.render_hidden === true) return false;
       if (p._quarantine === true || p.relevance === 'hide') return false;
@@ -260,7 +265,7 @@ function scopeForPartner(data, slug, opts = {}) {
     // Prefer cityIdOf(endpoint); fall back to stamped from_city_id/to_city_id so
     // city-level market pages (e.g. Dott/doha) keep sealed routes whose BP node
     // is momentarily missing from FEATURES_BY_TYPE.
-    ROUTES = (data.ROUTES || []).filter(f => {
+    ROUTES = (permittedRoutes || []).filter(f => {
       const p = f.properties || {};
       if (p.render_hidden === true || p._quarantine === true || p.relevance === 'hide') return false;
       const fromCity = cityIdOf(p.from) || p.from_city_id || null;
@@ -271,12 +276,12 @@ function scopeForPartner(data, slug, opts = {}) {
     });
   }
   const phaseEndpoints = new Set();
-  for (const f of (data.ROUTES || [])) { const p = f.properties || {}; if (keep.has(cityIdOf(p.from)) || keep.has(cityIdOf(p.to))) { if (p.from) phaseEndpoints.add(p.from); if (p.to) phaseEndpoints.add(p.to); } }
+  for (const f of (permittedRoutes || [])) { const p = f.properties || {}; if (keep.has(cityIdOf(p.from)) || keep.has(cityIdOf(p.to))) { if (p.from) phaseEndpoints.add(p.from); if (p.to) phaseEndpoints.add(p.to); } }
   const FEATURES_BY_TYPE = {};
   for (const t of Object.keys(data.FEATURES_BY_TYPE)) {
     FEATURES_BY_TYPE[t] = data.FEATURES_BY_TYPE[t].filter(f => { const p = f.properties || {};
       if (t === 'city' || t === 'priority_city') return net.has(p.id);          // full regional network of city dots
-      return keep.has(p.parent_city_id) || phaseEndpoints.has(p.id); });        // POIs: partner footprint only
+      return boundary.allows(p.parent_city_id) && boundary.allows(p.id) && (keep.has(p.parent_city_id) || phaseEndpoints.has(p.id)); });        // POIs: partner footprint only
   }
   // Keep this partner's cities' briefs, but STRIP partner_overlays to only this partner's overlay
   // (a brief carries overlays for every partner — others must not leak onto an isolated partner page).
@@ -299,14 +304,17 @@ function scopeForPartner(data, slug, opts = {}) {
   // Clusters touching this page's network (geographic, not partner-private) → cluster pins / breadcrumb /
   // "Part of {cluster}" + their briefs. Scoped to relevant clusters for relevance + leanness.
   const clusters = (((data.CLUSTERS || {}).clusters) || []).filter(c => (c.member_city_ids || []).some(id => net.has(id)));
-  const CLUSTERS = { ...(data.CLUSTERS || {}), clusters };
-  const clIds = new Set(clusters.map(c => c.cluster_id));
+  const CLUSTERS = { ...(data.CLUSTERS || {}), clusters: !boundary.active ? clusters :
+    clusters.filter(c => boundary.allows(c.cluster_id)).map(c => ({
+      ...c, member_city_ids: (c.member_city_ids || []).filter(boundary.allows),
+    })) };
+  const clIds = new Set(CLUSTERS.clusters.map(c => c.cluster_id));
   const CLUSTER_BRIEFS = {};
   for (const [cid, brief] of Object.entries(data.CLUSTER_BRIEFS || {})) if (clIds.has(cid)) CLUSTER_BRIEFS[cid] = brief;
-  let scoped = { FEATURES_BY_TYPE, ROUTES, STORIES, VESSEL_SPECS: data.VESSEL_SPECS, CITY_BRIEFS, PARTNERS: { [slug]: partner }, ROUTE_ECONOMICS, PARTNER_ECONOMICS, CLUSTERS, CLUSTER_BRIEFS };
+  let scoped = { FEATURES_BY_TYPE, ROUTES, STORIES, VESSEL_SPECS: data.VESSEL_SPECS, CITY_BRIEFS, PARTNERS: { [slug]: boundary.clientPartner() }, ROUTE_ECONOMICS, PARTNER_ECONOMICS, CLUSTERS, CLUSTER_BRIEFS };
   const market = opts.market || null;
   scoped = applyRouteDisplay(scoped, {
-    partner,
+    partner: scoped.PARTNERS[slug],
     market,
     pageKind,
     keep: [...keep],

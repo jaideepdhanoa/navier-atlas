@@ -104,6 +104,12 @@ for(const [name,width,height] of [['desktop',1440,900],['phone',390,844]]){
         await page.goto('/city/'+city+'-uae?stop='+stop,{waitUntil:'domcontentloaded'});
         await expect(page.locator('.detail')).toContainText(km+' km from the source point');
       }
+      await page.goto('/city/curacao-curacao?view=research&review=locations&route=rn-aefa1c104456',{waitUntil:'domcontentloaded'});
+      await expect(page.locator('.detail')).toContainText('Piscadera Bay');
+      await expect(page.locator('.detail')).toContainText('No water path has been verified');
+      await expect(page.locator('.detail')).not.toContainText('nmi');
+      await expect(page.locator('select[data-change=review]')).toHaveValue('locations');
+      await expect(page.locator('#side .row[data-go*="route="]')).toHaveCount(1);
       await search.fill('Bay Area');await search.press('Enter');
       await expect(page.locator('h1')).toContainText('San Francisco');
       await page.getByRole('button',{name:'At launch'}).click();

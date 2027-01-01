@@ -7,7 +7,7 @@ import numpy as np, shapely as sh, shapefile, json, hashlib
 from pathlib import Path
 from collections import defaultdict
 import argparse,subprocess
-def audit(path,lines):
+def audit(path,lines,*,inland=None):
  # Use the record index and WGS84 envelopes to avoid decoding 880k
  # polygons into memory. Test every intersecting candidate against the
  # actual polygon including its interior rings, never a sample of points.
@@ -32,7 +32,13 @@ def audit(path,lines):
    sh.prepare(land)
    for i in c:
     if land.intersects(lines[i]):
-     hits[i].append(land.intersection(lines[i]))
+     # Cut only the reviewed water polygon for this precise record.
+     # A river mouth can be an edge of both polygons. Intersecting
+     # the line first would turn that shared edge into a false contact.
+     obstacle=land if inland is None or i not in inland else land.difference(inland[i])
+     contact=obstacle.intersection(lines[i])
+     if not contact.is_empty:
+      hits[i].append(contact)
  return {i:sh.union_all(pieces) for i,pieces in hits.items()}
 
 ROOT = Path(__file__).resolve().parent

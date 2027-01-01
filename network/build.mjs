@@ -5,6 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {checkedHub} from './attach.mjs';
 import {inventory,checked,excludedIds} from './screen.mjs';
+import {locationReview} from './location-review.mjs';
 import {makeRegistry} from './registry.mjs';
 import {makeNetwork} from './planner.mjs';
 import {injectShareMeta} from '../scripts/share-meta.mjs';
@@ -79,7 +80,9 @@ export function buildExplorer(out=path.join(base,'_dist')){
     return [b.city_id||f.slice(0,-5),b];
   }));
   const features=read('data-clean/FEATURES_BY_TYPE.json');
-  const reg=makeRegistry(features,read('data-clean/CLUSTERS.json'),briefs,inventory);
+  const clusters=read('data-clean/CLUSTERS.json');
+  const reg=makeRegistry(features,clusters,briefs,inventory);
+  const inspect=locationReview(reg,clusters,excludedIds);
   const services={};
   for(const slug of Object.keys(hubs)){
     const h=read('employer-hub/hubs/'+slug+'/hub.json'),service=hubService(h);
@@ -98,6 +101,17 @@ export function buildExplorer(out=path.join(base,'_dist')){
     const p=f.properties,r=checked.get(p.id);
     if(p.exec_only||p.internal||p.enabled===false||excludedIds.has(p.from)||excludedIds.has(p.to)||p._quarantine||p.relevance==='hide'||p.partner_overlay||p.render_hidden||forbidden.has(p.from)||forbidden.has(p.to)){
       hidden++;continue;
+    }
+    const review=inspect(p);
+    if (review) {
+      if (r.path) throw Error('Review membership before mapping '+p.id);
+      const [start,end]=review.stops, a=start.cityId, b=end.cityId;
+      if (!data[a] || !data[b]) throw Error('Missing market for '+p.id);
+      const route={id:p.id,from:cleanName(start.name),to:cleanName(end.name),a,b,
+        scope:a===b?'local':'regional',weight:0,status:'Location review',
+        location_review:review.reason,endpoints:review.ids};
+      for(const id of new Set([a,b]))data[id].routes.push(route);
+      continue;
     }
     const [a,b]=['from','to'].map(k=>{
       const node=reg.cityByNode[p[k]];
@@ -125,6 +139,7 @@ export function buildExplorer(out=path.join(base,'_dist')){
       intercity.push(route);
     }
   }
+  if(unassigned) throw Error('Unassigned public records: '+unassigned);
   const stations=[];
   for(const c of reg.cities){
     const d=data[c.id];
