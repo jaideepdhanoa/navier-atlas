@@ -110,6 +110,14 @@ for(const [name,width,height] of [['desktop',1440,900],['phone',390,844]]){
       await expect(page.locator('.detail')).not.toContainText('nmi');
       await expect(page.locator('select[data-change=review]')).toHaveValue('locations');
       await expect(page.locator('#side .row[data-go*="route="]')).toHaveCount(1);
+      await page.goto('/city/balestrand-norway?view=research&review=locations&route=rn-3662cf99068b',{waitUntil:'domcontentloaded'});
+      await expect(page.locator('.detail')).toContainText('Flåm Ferry Terminal');
+      if(process.env.REAL_MAP){
+        await expect(page.locator('#mapLabels button')).toHaveCount(2,{timeout:30000});
+        await page.locator('#mapLabels button').filter({hasText:'Flåm'}).click();
+        await expect(page).toHaveURL(/city\/flam-norway.*dock=/);
+        await expect(page.locator('.detail')).toContainText('Recorded location');
+      }
       await search.fill('Bay Area');await search.press('Enter');
       await expect(page.locator('h1')).toContainText('San Francisco');
       await page.getByRole('button',{name:'At launch'}).click();

@@ -226,7 +226,7 @@ function service(c,d,q,body){
   return {body,service:true,paths:paths.concat(shared),pins,focus:stop?[xy(stop)]:area?area[1]:focus,zoom:stop?14:area===closeUps.get('bridge')?15.5:13,key:dot('#f4f7f6','Station')+'<span><em></em>Transfer</span>'+(line?dot(line.color,line.name):'')+
     (shared.length?dot(sharedColor,'Shared path'):'')+(bridge?dot(gold,'Clearance unverified'):gap?dot(gold,'Passage unverified'):'')};
 }
-function candidates(c,d,q,body,mode){
+async function candidates(c,d,q,body,mode){
   const research=mode==='research',expand=mode==='expand',scope=q.get('scope')||'local';
   const held=d.routes.filter(r=>!r.path);
   const locations=held.filter(r=>r.location_review);
@@ -272,7 +272,6 @@ function candidates(c,d,q,body,mode){
   body+=sect(research?'Research inventory':expand?'Candidate links':'Selected candidates',Math.min(matches.length,max));
   if(!matches.length)body+=text('No matching links. Select Research for recorded locations and pending paths.');
   body+=matches.slice(0,max).map(r=>row(here({route:r.id,dock:null}),r.from+' → '+r.to,(r.review||r.status)+(r.distance&&!r.review?' · '+r.distance+' nmi':''),r.path?mint:muted)).join('');
-  if(research||!matches.length)body+=sect('Locations',d.stops.length)+d.stops.map(s=>row(here({dock:s.id,route:null,view:'research'}),s.name)).join('');
   body+=text('Distances are study estimates unless marked as modelled water paths. Depth and operating access require separate checks.');
   const display=selected?[selected]:research?[]:matches.slice(0,expand?(c.hub==='dubai'||port?matches.length:10):6);
   const paths=display.filter(r=>r.path).map(r=>routePath(r,!!selected));
@@ -284,18 +283,31 @@ function candidates(c,d,q,body,mode){
       target:hub?here({port:active?null:marker.id,route:null}):here({route:[...marker.routes][0]})});
   }
   const inspected=research&&selected&&!selected.path?d.stops.filter(s=>selected.endpoints?.includes(s.id)):[];
-  for(const s of inspected)pins.push({xy:xy(s),title:compact(s.name),major:true,color:gold,size:6,target:here({dock:s.id,route:null})});
+  // A held intercity route stores only IDs. Fetch the other city's public
+  // stops on demand and keep its marker linked to its own city page.
+  if(research&&selected&&!selected.path&&selected.endpoints?.length>inspected.length){
+    const otherId=selected.a===c.id?selected.b:selected.a;
+    if(otherId!==c.id&&cities.has(otherId)){
+      const other=await get('data/'+encodeURIComponent(otherId));
+      for(const stop of other.stops)if(stop.cityId===otherId&&selected.endpoints.includes(stop.id)&&!inspected.some(s=>s.id===stop.id))inspected.push(stop);
+    }
+  }
+  const dockURL=s=>s.cityId===c.id?here({view:'research',dock:s.id,route:null}):url(cityURL(cities.get(s.cityId)),{view:'research',dock:s.id});
+  const listed=inspected.length?inspected:d.stops;
+  if(research||!matches.length)body+=sect(inspected.length?'Recorded endpoints':'Locations',listed.length)+listed.map(s=>row(dockURL(s),s.name)).join('');
+  for(const s of inspected)pins.push({xy:xy(s),title:compact(s.name),major:true,color:gold,size:6,
+    target:dockURL(s)});
   const focus=pins.map(p=>p.xy).concat(paths.flatMap(p=>p.path));
   if((research&&!selected)||!pins.length)for(const s of d.stops)pins.push({xy:xy(s),title:dock===s?s.name:'',color:s===dock?gold:muted,major:s===dock,size:s===dock?7:3.5,target:here({view:'research',dock:s.id,route:null})});
   if(!pins.length)pins.push(cityPin(c));
-  return {body,paths,pins,focus:dock?[xy(dock)]:focus.length?focus:pins.map(p=>p.xy),zoom:dock?14:11,key:inspected.length?dot(gold,'Recorded location'):dot(mint,'Candidate link')+(shared.length?'<span><em></em>Shared terminal</span>':dot(muted,'Location'))};
+  return {body,service:inspected.length>0,paths,pins,focus:dock?[xy(dock)]:focus.length?focus:pins.map(p=>p.xy),zoom:dock?14:11,key:inspected.length?dot(gold,'Recorded location'):dot(mint,'Candidate link')+(shared.length?'<span><em></em>Shared terminal</span>':dot(muted,'Location'))};
 }
 async function cityView(c,q){
   const d=await get('data/'+encodeURIComponent(c.id)), group=markets.get(c.clusterId);
   const mode=q.get('view')||'network';
   let body=heading(group?[crumb(clusterURL(group),group.name)]:[],c.name,c.hub?'Proposed service network':c.region+' · Market study');
   body+='<div class="tabs">'+[['network','Network'],['expand','Expansion'],['research','Research']].map(([v,name])=>tab(url(cityURL(c),{view:v==='network'?null:v}),name,mode===v)).join('')+'</div>';
-  const result=d.hub&&mode==='network'?service(c,d,q,body):candidates(c,d,q,body,mode);
+  const result=d.hub&&mode==='network'?service(c,d,q,body):await candidates(c,d,q,body,mode);
   if(d.summary&&typeof d.summary==='string')result.body+='<details><summary>Market brief</summary>'+text(d.summary)+'</details>';
   return {...result,title:mode==='network'&&c.hub==='dubai'&&!['line','stop','from','to'].some(k=>q.get(k))?closeUps.get(q.get('focus'))?.[0]||c.name:c.name};
 }
