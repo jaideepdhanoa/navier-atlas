@@ -424,7 +424,8 @@ if (fs.existsSync(apiSrc)) {
 fs.writeFileSync(path.join(DIST, 'package.json'), JSON.stringify({
   private: true,
   type: 'module',
-  dependencies: { '@vercel/functions': '^2.0.0', '@vercel/og': '^0.6.8', react: '^18.3.1' },
+  // Keep the deployed share-image renderer in sync with the API's tested version.
+  dependencies: { '@vercel/functions': '^2.0.0', ...JSON.parse(fs.readFileSync(path.join(apiSrc, 'package.json'), 'utf8')).dependencies },
 }, null, 2) + '\n');
 // No legacy `builds`/`routes` — they bypass Edge middleware on partner paths.
 // Vercel auto-serves api/og.js as a function, static files from the tree, middleware.js on the edge.
