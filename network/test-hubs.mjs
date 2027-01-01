@@ -19,7 +19,7 @@ function fixture(t) {
   writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
   symlinkSync(join(root, 'employer-hub'), join(dir, 'employer-hub'), 'dir');
   for (const sub of ['network', 'scripts']) mkdirSync(join(dir, sub));
-  for (const file of ['network/attach.mjs', 'network/planner.mjs', 'scripts/build-employer-hubs.mjs',
+  for (const file of ['network/dubai-barriers.json', 'network/refined.json', 'network/uae-approaches.json', 'network/attach.mjs', 'network/planner.mjs', 'scripts/build-employer-hubs.mjs',
     'scripts/carto-basemap.mjs', 'scripts/validate_hub_page_consistency.py']) {
     copyFileSync(join(root, file), join(dir, file));
   }

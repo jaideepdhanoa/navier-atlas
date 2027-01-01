@@ -70,7 +70,7 @@ export function makeNetwork(hub, {
     stops.push({
       key: stop.key, name: stop.label ?? stop.name ?? stop.key, lng: stop.lng, lat: stop.lat,
       phase: stop.phase ?? 1, cluster: stop.cluster, seasonal: !!stop.seasonal,
-      approach_m: stop.approach_m, corrected: stop.corrected,
+      approach_m: stop.approach_m, corrected: stop.corrected, pier_offset_m: stop.pier_offset_m, terminal_review: stop.terminal_review,
       hub: stop.hub === true || (stop.hub_rank > 0 && stop.hub_rank <= 2)
         || !!stop.role?.includes('interchange'),
     });
@@ -91,7 +91,7 @@ export function makeNetwork(hub, {
       const path = seg.water_path ?? [];
       const schematic = !!seg.schematic || !Array.isArray(path) || path.length < 2
         || !path.every(isPosition) || (seg.water_checked !== true && seg.routing?.land_qa?.qa_pass === false);
-      segments.push({ id, from, to, water_min, water_path: path, schematic,
+      segments.push({ id, from, to, water_min, water_path: path, schematic, bridge_review: seg.bridge_review, terminal_review: seg.terminal_review,
         distance_nm: seg.distance_nm, mapped_nm: seg.mapped_nm, phase: seg.phase ?? line.phase ?? 1 });
       served.add(from);
       served.add(to);

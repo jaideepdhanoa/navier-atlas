@@ -22,14 +22,22 @@ const hubs={
 const pick=(o,names)=>Object.fromEntries(names.split(' ').filter(k=>o[k]!==undefined).map(k=>[k,o[k]]));
 const cleanName=s=>String(s||'').replace(/_/g,' ').replace(/\s+/g,' ').trim().slice(0,145);
 const safeId=k=>{if(!/^[\p{L}\p{N}_.-]+$/u.test(k)||k.startsWith('.'))throw Error('Invalid place id '+k);return k};
+// These five endpoint IDs exist only in the route layer. They have no
+// searchable POI parent to override the legacy Sharjah stamp. Bind only
+// the reviewed endpoints, inside the versioned Dubai shoreline audit.
+const dubaiEndpoints=new Map([
+  ['bp-d38428849b','The Floating Venice'],['bp-e0cdbd4e7b','Bulgari Hotel Yacht Club'],
+  ['bp-e1a497d134','Dubai Islands Marina'],['bp-080ec86c78','Centara Mirage Beach Resort Dubai'],
+  ['bp-c29f45813e','Dubai Marine Beach Resort & Spa']
+]);
 function hubService(hub){
   const h=checkedHub(hub);
   const evidence=read('network/water.json');
   const service={id:h.id,trip_planner:pick(h.trip_planner||{},'transfer_min max_transfers enabled'),
     network:pick(h.network||{},'show_seasonal_default'),
-    stops:h.stops.map(s=>pick(s,'key label lng lat role phase phase_max hub_rank seasonal cluster approach_m corrected exec_only')),
+    stops:h.stops.map(s=>pick(s,'key label lng lat role phase phase_max hub_rank seasonal cluster approach_m corrected pier_offset_m terminal_review exec_only')),
     lines:h.lines.map(l=>({...pick(l,'id name type color stops phase phase_max seasonal cluster exec_only'),
-      segments:l.segments.map(s=>({...pick(s,'id from to water_min mapped_nm water_path schematic phase phase_max seasonal exec_only'),
+      segments:l.segments.map(s=>({...pick(s,'id from to water_min mapped_nm terminal_review bridge_review water_path schematic phase phase_max seasonal exec_only'),
         review:s.schematic?(evidence[s.id]?.reason==='No connected channel'?'No continuous water path found':'Terminal location needs review'):undefined}))}))};
   for(const l of service.lines){
     if(!/^#[0-9a-f]{6}$/i.test(l.color))l.color='#80d7c0';
@@ -91,13 +99,21 @@ export function buildExplorer(out=path.join(base,'_dist')){
     if(p.exec_only||p.internal||p.enabled===false||excludedIds.has(p.from)||excludedIds.has(p.to)||p._quarantine||p.relevance==='hide'||p.partner_overlay||p.render_hidden||forbidden.has(p.from)||forbidden.has(p.to)){
       hidden++;continue;
     }
-    const [a,b]=['from','to'].map(k=>reg.cityByNode[p[k]]||reg.cityByNode[p[k+'_city_id']]||null);
+    const [a,b]=['from','to'].map(k=>{
+      const node=reg.cityByNode[p[k]];
+      if(node)return node;
+      if(r.dubai && p[k+'_city_id']==='sharjah-uae' && dubaiEndpoints.has(p[k]) &&
+         dubaiEndpoints.get(p[k])===p[k+'_label'])return 'dubai-uae';
+      return reg.cityByNode[p[k+'_city_id']]||null;
+    });
     const cities=[...new Set([a,b].filter(id=>byId.has(id)))];
     if(!cities.length){unassigned++;continue}
     const from=cleanName(p.from_label||byId.get(a)?.name),to=cleanName(p.to_label||byId.get(b)?.name);
     const econ=money.get(p.id);
     const route={id:p.id,from:from||'Origin',to:to||'Destination',a,b,scope:p.trip_scope==='cross_border'?'international':a===b?'local':'regional',
       distance:r.mapped??(Number.isFinite(p.distance_nm)?p.distance_nm:null),remodelled:!!r.mapped||undefined,weight:p.traffic_weight||0,
+      review:r.review,bridge_review:r.bridge_review,
+      coastal_review:r.dubai||undefined,
       path:r.path&&a&&b?r.path:undefined,approach:r.trimmed||undefined,
       status:p.aspirational?'Concept':!a||!b?'Endpoint review':r.mapped?'Modelled water path':r.path?'Coastline screened':'Path review'};
     if(!r.mapped&&econ&&route.path&&Number.isFinite(econ.navier_fare_usd))route.fare=econ.navier_fare_usd;

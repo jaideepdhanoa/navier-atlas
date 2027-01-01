@@ -33,6 +33,9 @@ export function checkedHub(hub) {
   const hash = sha256(raw);
   const baseline = JSON.parse(raw);
   const water = existsSync(waterFile) ? JSON.parse(readFileSync(waterFile, 'utf8')) : {};
+  const barriers=hub.id==='dubai' ? sha256(readFileSync(new URL('./dubai-barriers.json',import.meta.url))) : null;
+  const refined=JSON.parse(readFileSync(new URL('./refined.json',import.meta.url))).records;
+  Object.assign(refined,JSON.parse(readFileSync(new URL('./uae-approaches.json',import.meta.url))).records);
   const out = structuredClone(hub);
   const stops = new Map(out.stops.map(s => [s.key, s]));
   const pins = new Map();
@@ -44,13 +47,20 @@ export function checkedHub(hub) {
       const row = water[id];
       const source = original?.segments[index];
       const pass = source && segment.from === source.from && segment.to === source.to
-        && stops.has(segment.from) && stops.has(segment.to) && row?.status === 'pass' && row.hub_sha256 === hash && validPath(row);
+        && stops.has(segment.from) && stops.has(segment.to) && row?.status === 'pass' && row.hub_sha256 === hash && validPath(row)
+        && (!barriers || row.barriers_sha256===barriers && row.zoom===14 && row.shore_clearance_m>=28)
+        && (!refined[id] || row.path_sha256===refined[id].path_sha256 && row.barriers_sha256===refined[id].barriers_sha256
+            && row.terminal_review===refined[id].terminal_review);
       segment.id ??= id;
       segment.water_path = pass ? row.path : [];
       segment.schematic = !pass;
       segment.water_checked = !!pass;
       delete segment.mapped_nm;
+      delete segment.terminal_review;
+      delete segment.bridge_review;
       if (!pass) continue;
+      if (row.terminal_review) segment.terminal_review=row.terminal_review;
+      if (row.bridge_review) segment.bridge_review=row.bridge_review;
       if (Number.isFinite(row.distance_nm) && row.distance_nm > 0) segment.mapped_nm = row.distance_nm;
       for (const [end, key] of [segment.from, segment.to].entries()) {
         const [lng, lat] = end ? row.path.at(-1) : row.path[0];
@@ -58,7 +68,7 @@ export function checkedHub(hub) {
         if (prior && (prior.lng !== lng || prior.lat !== lat)) {
           throw new Error(`Conflicting water approaches for ${hub.id}/${key}`);
         }
-        pins.set(key, { lng, lat, approach_m: row.snap_m[end], corrected: !!row.correction?.[key] });
+        pins.set(key, { lng, lat, approach_m: row.snap_m[end], corrected: !!row.correction?.[key], terminal_review: row.correction?.[key]?.terminal_review, pier_offset_m: row.correction?.[key]?.displacement_m });
       }
     }
   }

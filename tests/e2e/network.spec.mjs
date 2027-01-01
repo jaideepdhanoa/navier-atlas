@@ -44,6 +44,17 @@ for(const [name,width,height] of [['desktop',1440,900],['phone',390,844]]){
         }
       }
       await shot(page,name+'-dubai');
+      await page.getByRole('button',{name:'Palm Jumeirah',exact:true}).click();
+      await expect(page).toHaveURL(/focus=palm/);
+      await expect(page.locator('#mapTitle')).toContainText('Palm Jumeirah');
+      await expect(page.locator('#key')).toContainText('Clearance unverified');
+      await expect(page.locator('#side .risk')).toContainText('west bridge');
+      if(process.env.REAL_MAP){
+        await expect(page.locator('#map')).toHaveAttribute('data-idle','true',{timeout:40000});
+        await expect(page.locator('#mapLabels')).toContainText('Atlantis');
+      }
+      await shot(page,name+'-palm');
+      await page.getByRole('button',{name:'All Dubai',exact:true}).click();
       await page.locator('select[data-change=from]').selectOption('bluewaters');
       await page.locator('select[data-change=to]').selectOption('festival-city');
       await expect(page.locator('.detail')).toContainText('No permitted journey');
@@ -60,10 +71,21 @@ for(const [name,width,height] of [['desktop',1440,900],['phone',390,844]]){
       await page.keyboard.press('Escape');await expect(page.locator('aside')).toBeVisible();
       await page.locator('.line').filter({hasText:'Palm & Harbour'}).click();
       await expect(page.locator('.station')).toHaveCount(3);
+      await expect(page.locator('.detail .risk')).toContainText('clearance unverified');
       await page.locator('.station').first().click();
       await expect(page.locator('[aria-label="Close stop"]')).toBeVisible();
       await page.getByRole('button',{name:'Research',exact:true}).click();
       await expect(page.locator('#side')).toContainText('Research inventory');
+      await page.getByRole('button',{name:'Expansion',exact:true}).click();
+      await expect(page.locator('#side')).toContainText('13 of 53');
+      await expect(page.locator('#side .row')).toHaveCount(13);
+      await page.getByRole('button',{name:'Research',exact:true}).click();
+      await page.locator('[data-go*="rn-42aa1791bb60"]').first().click();
+      await expect(page.locator('.detail')).toContainText('No nearby checked water approach');
+      for(const [city,stop,km] of [['abu-dhabi','lulu','1.71'],['ras-al-khaimah','qawasim-1','1.26']]){
+        await page.goto('/city/'+city+'-uae?stop='+stop,{waitUntil:'domcontentloaded'});
+        await expect(page.locator('.detail')).toContainText(km+' km from the source point');
+      }
       await search.fill('Bay Area');await search.press('Enter');
       await expect(page.locator('h1')).toContainText('San Francisco');
       await page.getByRole('button',{name:'At launch'}).click();

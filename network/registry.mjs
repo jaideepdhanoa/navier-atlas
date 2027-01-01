@@ -25,6 +25,34 @@ const LEGACY = {
   tangier: 'tangier-morocco', 'al-hoceima': 'al-hoceima-morocco',
 };
 
+// These Dubai boarding points were assigned to another emirate. Match the
+// reviewed position and source city as well as the ID so a future move or
+// upstream correction automatically retires the override.
+const DUBAI_DOCKS = new Map([
+  ['bp-16c51d47bf', ['ras-al-khaimah-uae', 55.33237, 25.245706]],
+  ['bp-51b88d9d1b', ['ras-al-khaimah-uae', 55.295195, 25.264891]],
+  ['bp-57c8f6289a', ['ras-al-khaimah-uae', 55.311584, 25.262519]],
+  ['bp-6cd42c3347', ['ras-al-khaimah-uae', 55.311085, 25.258253]],
+  ['bp-7f6041734a', ['ras-al-khaimah-uae', 55.286587, 25.276522]],
+  ['bp-9d1a155de0', ['ras-al-khaimah-uae', 55.287437, 25.187832]],
+  ['bp-a8ca9aa242', ['ras-al-khaimah-uae', 55.290621, 25.290138]],
+  ['bp-c2df19f089', ['ras-al-khaimah-uae', 55.340975, 25.216224]],
+  ['bp-cce0a072c3', ['ras-al-khaimah-uae', 55.291035, 25.265419]],
+  ['bp-f419adfd15', ['ras-al-khaimah-uae', 55.270827, 25.182616]],
+  ['bp-f99d518921', ['ras-al-khaimah-uae', 55.303425, 25.267191]],
+  ['bp-03e91b92ac', ['sharjah-uae', 55.293095, 25.264649]],
+  ['bp-3c3b273a9d', ['sharjah-uae', 55.188671, 25.145805]],
+  ['bp-42a15eb6e1', ['sharjah-uae', 55.260143, 25.183423]],
+  ['bp-4597769809', ['sharjah-uae', 55.275742, 25.258772]],
+  ['bp-49a2c36d6f', ['sharjah-uae', 55.139785, 25.077878]],
+  ['bp-61326c42fd', ['sharjah-uae', 55.279942, 25.271932]],
+  ['bp-71e78b78d1', ['sharjah-uae', 55.148746, 25.09291]],
+  ['bp-9a0bd3985d', ['sharjah-uae', 55.178987, 25.101285]],
+  ['bp-bc4a291057', ['sharjah-uae', 55.279937, 25.259187]],
+  ['bp-e347305e22', ['sharjah-uae', 55.343197, 25.205333]],
+  ['bp-ef7241fc40', ['sharjah-uae', 55.306071, 25.248976]],
+]);
+
 // Named port groups in the boarding-point data with incomplete CLUSTERS rows.
 // Only instantiate a group when a referenced, publicly visible point exists.
 const PORT_GROUPS = {
@@ -170,7 +198,10 @@ export function makeRegistry(features, clusters, briefs = {}, routeFeatures = []
   for (const f of features.poi ?? []) {
     const p = f.properties, name = stopName(p), pt = f.geometry?.coordinates;
     if (!name || !validPoint(pt)) continue;
-    const cityId = resolve(p.parent_city_id || p.city_id);
+    const source = p.parent_city_id || p.city_id;
+    const dock = DUBAI_DOCKS.get(p.id);
+    const cityId = dock && source === dock[0] && pt[0] === dock[1] && pt[1] === dock[2] && cities.has('dubai-uae')
+      ? 'dubai-uae' : resolve(source);
     if (!cities.has(cityId)) recover(cityId, pt, 'stop');
     if (cities.has(cityId)) stops.set(p.id, { id: p.id, name, cityId, lng: pt[0], lat: pt[1] });
   }

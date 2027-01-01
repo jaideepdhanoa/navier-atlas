@@ -27,6 +27,8 @@ function checkCandidate(route) {
   const expected=route.a&&route.b&&record.path||undefined;
   assert.deepEqual(route.path,expected,route.id);
   if(record.mapped)assert(!('fare' in route)&&route.distance===record.mapped,route.id);
+  assert.equal(route.bridge_review,record.bridge_review,route.id);
+  if(record.dubai&&route.path)assert(route.a==='dubai-uae'&&route.b===route.a,route.id);
   allRoutes.add(route.id);
   if(route.path)mapped.add(route.id);
 }
@@ -45,6 +47,11 @@ function checkHub(hub,canonical=false){
       const pass=record?.status==='pass'&&record.hub_sha256===digest&&validPath(record);
       assert.equal(!!s.schematic,!pass,k);
       assert.deepEqual(s.water_path,pass?record.path:[],k);
+      if(pass)assert.equal(s.terminal_review,record.terminal_review,k);
+      if(pass&&hub.id==='dubai'){
+        assert.equal(s.bridge_review,record.bridge_review,k);
+        assert(record.shore_clearance_m>=28 && record.zoom===14,k);
+      }
       if(canonical&&pass)paths++;
       if(!canonical)copies++;
     }
@@ -65,6 +72,12 @@ for(const city of places.cities){
   const d=JSON.parse(content);
   assert.equal(d.routes.length,city.routes,city.id);
   assert.equal(d.routes.filter(r=>r.path).length,city.screened,city.id);
+  if(city.id==='dubai-uae'){
+    const audited=d.routes.filter(r=>r.coastal_review);
+    assert.equal(audited.length,53);
+    assert.equal(audited.filter(r=>r.path).length,13);
+    for(const route of audited)assert(route.scope==='local'&&(route.path||route.review),route.id);
+  }
   for(const route of d.routes)checkCandidate(route);
   if(d.hub){hubCount++;checkHub(d.hub,true)}
 }
@@ -91,8 +104,10 @@ if(!process.argv.includes('--explorer-only')){
       assert(data,file);
       for(const route of JSON.parse(data[1])){
         const id=route.properties.id,rec=checked.get(id);
-        assert(rec?.path&&!rec.mapped&&!route.properties.geometry_smooth,file+' '+id);
+        assert(rec?.path&&(!rec.mapped||(rec.dubai||rec.detour)&&route.properties.modelled_water&&rec.mapped===route.properties.distance_nm)&&!route.properties.geometry_smooth,file+' '+id);
         assert.deepEqual(route.geometry.coordinates,rec.path,file+' '+id);
+        assert.equal(route.properties.bridge_review,rec.bridge_review,id);
+        if(rec.dubai)assert(!route.properties.label?.startsWith('Sharjah:'),id);
       }
       bundles++;
     }

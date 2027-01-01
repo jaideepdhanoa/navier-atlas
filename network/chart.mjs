@@ -3,7 +3,7 @@
 const el = id=>document.getElementById(id);
 const fc=features=>({type:'FeatureCollection',features});
 const feature=(type,coordinates,properties)=>({type:'Feature',geometry:{type,coordinates},properties});
-const ocean='#0b3449',land='#202a32',ink='#0c1720',mint='#77dfc4';
+const ocean='#0b3b53',land='#202a32',ink='#0c1720',mint='#77dfc4';
 const base=(id,sourceLayer,type,paint,extra={})=>({id,source:'planet','source-layer':sourceLayer,type,paint,...extra});
 const opacity=['case',['get','muted'],0.18,1];
 const interp=(a,b,c,d)=>['interpolate',['linear'],['zoom'],a,b,c,d];
@@ -18,7 +18,7 @@ const style={version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{
   base('water','water','fill',{'fill-color':ocean}),
   base('shore','water','line',{'line-color':'#3b6171','line-width':interp(1,.3,10,1.1),'line-opacity':.8}),
   base('borders','boundary','line',{'line-color':'#607583','line-opacity':.44,'line-width':.8},{filter:['==','admin_level',2]}),
-  {id:'halo',source:'paths',type:'line',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':ink,'line-opacity':opacity,'line-width':['+',4,['get','width']]}},
+  {id:'halo',source:'paths',type:'line',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':ink,'line-opacity':opacity,'line-width':['+',2.5,['get','width']]}},
   {id:'routes',source:'paths',type:'line',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-width':['get','width'],'line-opacity':opacity}},
   {id:'transfer',type:'circle',source:'pins',filter:['==','major',true],paint:{'circle-color':ink,'circle-radius':['+',4,['get','size']],'circle-stroke-color':['get','color'],'circle-stroke-width':1.6,'circle-stroke-opacity':opacity,'circle-opacity':opacity}},
   {id:'point',type:'circle',source:'pins',paint:{'circle-color':['get','color'],'circle-radius':['get','size'],'circle-stroke-color':ink,'circle-stroke-width':1.4,'circle-opacity':opacity,'circle-stroke-opacity':opacity}},

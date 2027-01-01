@@ -3,6 +3,7 @@
  * Reference partner browser QA — desktop + optional mobile, phase-scoped screenshots.
  * Usage:
  *   node tests/e2e/capture-reference-qa.mjs --serve-dist
+ *   CHROMIUM_PATH=/path/to/chromium node tests/e2e/capture-reference-qa.mjs --serve-dist
  *   RELEASE=1 node tests/e2e/capture-reference-qa.mjs --serve-dist  (via preflight)
  */
 import { spawn } from 'node:child_process';
@@ -125,67 +126,67 @@ function startDistServer(port) {
 }
 
 async function dismissIntro(page) {
-  const skip = page.locator('#intro-skip, button.intro-skip').filter({ hasText: /skip to the map/i });
-  if (await skip.count()) {
-    try { await skip.first().click({ timeout: 4000 }); await page.waitForTimeout(800); } catch { /* */ }
+  const intro = page.locator('#intro-modal');
+  if (await intro.isVisible()) {
+    await intro.getByRole('button', { name: /skip to the map/i }).click({ timeout: 30000 });
   }
+  await intro.waitFor({ state: 'hidden', timeout: 10000 });
 }
 
 async function waitMapReady(page) {
+  // The map object and ROUTES exist before the load event adds the route layers.
   await page.waitForFunction(
-    () => !!(window.map && typeof window.map.getZoom === 'function' && document.querySelector('#map canvas')),
-    { timeout: 90000 },
+    () => !!(window.map?.getZoom && document.querySelector('#map canvas')
+      && Array.isArray(window.ROUTES) && window.ROUTES.length
+      && window.map.getSource('routes') && window.map.getLayer('route-p2')),
+    null, { timeout: 90000 },
   );
+}
+
+async function waitForRenderedMap(page) {
   await page.waitForFunction(
-    () => Array.isArray(window.ROUTES) && window.ROUTES.length > 0,
-    { timeout: 90000 },
-  );
-  await page.waitForFunction(
-    () => new Promise((resolve) => {
-      if (!window.map || typeof window.map.once !== 'function') return resolve(true);
-      let done = false;
-      const finish = () => { if (!done) { done = true; resolve(true); } };
-      window.map.once('idle', finish);
-      setTimeout(finish, 6000);
-    }),
-    { timeout: 30000 },
+    () => window.map.loaded() && !window.map.isMoving() && window.map.areTilesLoaded(),
+    null, { timeout: 60000 },
   );
 }
 
 async function focusPhase(page, phaseN, { marketSlug } = {}) {
   if (!phaseN) return;
   await page.evaluate(({ n, market }) => {
-    const slug = window.__PARTNER_BUILD__ || window.PARTNER_ACTIVE?.slug;
+    const slug = window.__PARTNER_BUILD__ || PARTNER_ACTIVE?.slug;
     const partner = slug ? window.PARTNERS?.[slug] : null;
-    if (!partner) return;
-    const intro = document.getElementById('intro-modal');
-    if (intro) intro.hidden = true;
+    if (!partner) throw new Error('Missing partner context for '+slug);
     if (market && partner.markets && typeof openHubMarket === 'function') {
       const mk = partner.markets.find((m) => m.slug === market);
-      if (mk) openHubMarket(partner, mk, false);
+      if (!mk) throw new Error('Missing market: ' + market);
+      openHubMarket(partner, mk, false);
     } else if (typeof startPartnerCarousel === 'function') {
-      if (!window._CARO) startPartnerCarousel(partner);
+      if (!_CARO) startPartnerCarousel(partner);
     }
-    if (typeof showPhase === 'function' && window._CARO) showPhase(n - 1);
+    showPhase(n - 1);
   }, { n: phaseN, market: marketSlug || '' });
   await page.waitForFunction(
     (n) => {
-      if (window._activePhaseN === n) return true;
-      const ch = window._CARO?.chapters?.[window._CARO?.i];
-      return ch?.kind === 'phase' && (ch.phase?.n ?? ch.phaseIndex + 1) === n;
+      // These are top-level let bindings, not window properties.
+      const ch = _CARO?.chapters?.[_CARO.i];
+      return _activePhaseN === n && ch?.kind === 'phase' && (ch.phase?.n ?? ch.phaseIndex + 1) === n;
     },
     phaseN,
     { timeout: 30000 },
-  ).catch(() => page.waitForTimeout(3500));
+  );
   await page.waitForTimeout(2000);
 }
 
 async function captureView(browser, { slug, name, url, password, outPath, viewport, phaseN, marketSlug }) {
   const context = await browser.newContext({
     viewport,
+    reducedMotion: 'reduce',
     httpCredentials: password ? { username: 'navier', password } : undefined,
   });
   const page = await context.newPage();
+  if (process.env.MAP_ASSET_FIXTURE && new URL(url).hostname === '127.0.0.1') {
+    await (await import(process.env.MAP_ASSET_FIXTURE)).replay(page);
+  }
   page.setDefaultTimeout(120000);
   try {
     const failures = [];
@@ -194,14 +195,21 @@ async function captureView(browser, { slug, name, url, password, outPath, viewpo
     await waitMapReady(page);
     await dismissIntro(page);
     await focusPhase(page, phaseN, { marketSlug });
+    await dismissIntro(page);
     await page.evaluate(() => document.body.classList.add('panel-hidden'));
     await page.waitForTimeout(2000);
+    await waitForRenderedMap(page);
+    await page.locator('#intro-modal').waitFor({ state: 'hidden', timeout: 10000 });
     await page.locator('#map').screenshot({ path: outPath, type: 'png' });
     const meta = await page.evaluate(() => ({
       routes: (window.ROUTES || []).length,
-      phaseN: window._activePhaseN ?? null,
-      partner: window.PARTNER_ACTIVE?.slug || null,
+      phaseN: _activePhaseN ?? null,
+      partner: PARTNER_ACTIVE?.slug || null,
+      visibleRoutes: new Set(window.map.queryRenderedFeatures({ layers: ['route-p2', 'route-qlr'] }).map(f => f.properties.id)).size,
     }));
+    if (meta.partner !== slug || !meta.visibleRoutes || (phaseN != null && meta.phaseN !== phaseN)) {
+      throw new Error('Missing routes or unexpected partner or phase in screenshot: ' + JSON.stringify(meta));
+    }
     return {
       slug,
       name,
@@ -209,7 +217,6 @@ async function captureView(browser, { slug, name, url, password, outPath, viewpo
       status: 'ok',
       outPath,
       ...meta,
-      phaseN: meta.phaseN ?? phaseN ?? null,
       requestedPhaseN: phaseN ?? null,
       failures: failures.slice(0, 3),
     };
@@ -247,8 +254,13 @@ async function main() {
   // aren't installed (CDN install can hang/timeout on restricted networks).
   let browser;
   try {
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({
+      headless: true,
+      executablePath: process.env.CHROMIUM_PATH || undefined,
+      args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
+    });
   } catch (launchErr) {
+    if (process.env.CHROMIUM_PATH) throw launchErr;
     console.warn('[qa] bundled Chromium missing — falling back to channel: chrome', launchErr?.message || launchErr);
     browser = await chromium.launch({ headless: true, channel: 'chrome' });
   }
@@ -272,6 +284,9 @@ async function main() {
             phaseN: path.phaseN,
             marketSlug: path.marketSlug,
           }));
+          const captured = results.at(-1);
+          console.log('[qa]', captured.slug, captured.name, captured.status,
+            captured.error?.slice(0, 150) || (captured.visibleRoutes + ' apparent routes'));
         }
       }
     }

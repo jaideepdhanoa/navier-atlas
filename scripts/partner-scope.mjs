@@ -188,13 +188,17 @@ export function scopeDriftReport(partner, clusterById) {
   const pid = partner.partner_id || partner.slug || 'unknown';
   const live = materializeLiveMapScope(partner, clusterById);
   const stored = new Set(partner._map_scope?.cluster_city_ids || []);
-  const liveSet = new Set(live.cluster_city_ids);
+  // Flat pages can declare a canonical market group without hub inheritance.
+  // Compare its live members directly, preserving every stale/missing check.
+  const groupId = !isHubPartner(partner) && partner._map_scope?.market_group;
+  const group = groupId && clusterById.get(groupId);
+  const liveSet = new Set(group?.member_city_ids ?? live.cluster_city_ids);
   const missing = [...liveSet].filter((id) => !stored.has(id)).sort();
   const stale = [...stored].filter((id) => !liveSet.has(id)).sort();
   const endState = new Set(partner.end_state?.end_state_cities || []);
   const endMissing = [...endState].filter((id) => !liveSet.has(id)).sort();
 
-  let expectedClusters = [];
+  const expectedClusters = group ? [groupId] : [];
   if (isHubPartner(partner)) {
     for (const key of sealedRegistryKeys(partner)) {
       const alias = MARKET_CLUSTER_ALIASES[key];
@@ -215,9 +219,9 @@ export function scopeDriftReport(partner, clusterById) {
     missing_from_stored: missing,
     stale_in_stored: stale,
     end_state_missing_from_live: endMissing,
-    coverage_pct: stored.size
+    coverage_pct: liveSet.size
       ? Math.round((liveSet.size - missing.length) / liveSet.size * 100)
-      : (liveSet.size ? 0 : 100),
+      : (stored.size ? 0 : 100),
     expected_clusters: [...new Set(expectedClusters)],
   };
 }

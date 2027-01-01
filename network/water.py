@@ -10,6 +10,11 @@ import os
 from pathlib import Path
 import time
 
+if __package__:
+    from . import dubai, refine
+else:
+    import dubai, refine
+
 import mapbox_vector_tile
 from mapbox_vector_tile.Mapbox import vector_tile_pb2
 import mercantile
@@ -34,8 +39,10 @@ def read_hub(name):
 
 
 def coverage(hub):
+    if hub['id']=='dubai':
+        return dubai.tiles()
     xs, ys = zip(*[(s['lng'], s['lat']) for s in hub['stops']])
-    z = {'dubai': 12, 'abu-dhabi': 12}.get(hub['id'], DEFAULT_ZOOM)
+    z = {'abu-dhabi': 12}.get(hub['id'], DEFAULT_ZOOM)
     padding = .045
     tiles = sorted(mercantile.tiles(min(xs)-padding, min(ys)-padding, max(xs)+padding, max(ys)+padding, z))
     if len(tiles) > 40:
@@ -125,6 +132,8 @@ def get_water(hub, proj, offline=False):
         raws = list(pool.map(lambda tile: fetch(tile, offline), tiles))
     surfaces = [decode(tile, raw, proj.scale) for tile, raw in zip(tiles, raws)]
     area = sh.union_all(surfaces)
+    if hub['id']=='dubai' and not area.is_empty:
+        area=dubai.subtract(area,proj)
     if area.is_empty:
         raise ValueError('No water polygon available')
     return area, hashlib.sha256(b''.join(raws)).hexdigest()
@@ -385,7 +394,9 @@ def build_hub(name, offline=False):
     water, tile_hash = get_water(hub, projection, offline)
     sh.prepare(water)
     points, fixes = anchors(hub, projection, offline)
-    graph = WaterGraph(water)
+    graph = WaterGraph(water,dubai.CLEARANCE if name=='dubai' else 10)
+    if name=='dubai':
+        corridors=dubai.Corridors(graph,projection)
     info = {'source': 'OpenFreeMap/' + RELEASE, 'zoom': coverage(hub)[0].z,
             'tiles_sha256': tile_hash,
             'hub_sha256': hashlib.sha256((HUBS / name / 'hub.json').read_bytes()).hexdigest()}
@@ -394,13 +405,24 @@ def build_hub(name, offline=False):
         for i, s in enumerate(line['segments']):
             key = f"{name}/{line['id']}/{i}"
             a, b = s['from'], s['to']
-            row = segment(graph, projection, points[a], points[b])
+            if name=='dubai':
+                row=corridors.route(segment,a,b,points[a],points[b])
+            else:
+                row=segment(graph, projection, points[a], points[b])
             used = {k: fixes[k] for k in (a, b) if k in fixes}
             if used:
                 row['correction'] = used
                 row['reason'] += ' Named terminal position from the map POI layer.'
             out[key] = {**row, **info, 'path_sha256': path_hash(row['path'])}
-            print(key, row['status'], len(row['path']), row['reason'], flush=True)
+    refine.apply(name, out)
+    if name in ('abu-dhabi', 'ras-al-khaimah'):
+        if __package__:
+            from . import uae_approaches
+        else:
+            import uae_approaches
+        uae_approaches.apply(hub, out, water, projection, tile_hash)
+    for key, row in out.items():
+        print(key, row['status'], len(row['path']), row['reason'], flush=True)
     return out
 
 

@@ -1936,6 +1936,7 @@ function _routeTooltipHtml(p) {
   if (purpose) chips.push(`<span style="color:${color};text-transform:capitalize;font-weight:600;">● ${escapeHtml(purpose)}</span>`);
   return `<div style="font:500 12px Inter; color:#e8ecf1; padding:2px 2px;">
     <div style="font-weight:600; margin-bottom:4px;">${escapeHtml(label)}</div>
+    ${p.bridge_review ? '<div>West Crescent bridge · clearance unverified</div>' : ''}
     <div style="display:flex; gap:10px; font-size:11px; color:#aab3c0;">
       <span style="color:${color}; font-weight:600;">${escapeHtml(plat)}</span>
       <span>${dist}</span>
@@ -2353,6 +2354,8 @@ function showRouteDetail(p){
     </div>
     <h2 style="font-size:18px;">${escapeHtml(a)} <span style="color:var(--text-2)">→</span> ${escapeHtml(b)}</h2>
     <div class="subtitle">${isQ?'≤700 nm hybrid':'≤70 nm electric'} · ${dist} · ${time} @ ${kts} kts</div>
+    ${p.modelled_water ? '<div class="subtitle">Modelled water path · planning only</div>' : ''}
+    ${p.bridge_review ? '<div class="subtitle">West Crescent bridge · clearance unverified</div>' : ''}
     <button class="ring-toggle" id="route-clear">Clear selection</button>
   </div>`;
   const scope = _scopeLabel(p.trip_scope);   // Gold #46 trip_scope (intra-city / domestic / cross-border)
@@ -3697,6 +3700,14 @@ function _fitNetwork(){
   _fitCities([...CITY_IDS], {top:80,right:pw+40,bottom:80,left:120});
 }
 function _fitPhaseCities(phase){ _fitCities(_phaseFocusCities(phase), 120); }
+// Bolt's UAE overview inherits Doha and Manama from phase 3. Keep the landing
+// camera local, then frame each phase by its cities, including the Gulf expansion.
+function _boltUaeFrame(partner, chapter){
+  if (partner.partner_id!=='bolt' || partner._hubMarketSlug!=='uae') return null;
+  if (chapter.kind==='phase') return _phaseFocusCities(chapter.phase);
+  if (chapter.kind==='endstate') return _endStateCities(partner).filter(id=>NODE_INDEX[id]?.props?.cluster_id==='uae');
+  return null;
+}
 function _writeChapterHash(){
   try{ const ch=_CARO.chapters[_CARO.i]; const pid=_CARO.partner.partner_id||(PARTNER_ACTIVE&&PARTNER_ACTIVE.slug)||'partner';
     const frag = ch.kind==='phase' ? 'phase/'+(ch.phaseIndex+1) : 'chapter/'+ch.kind;
@@ -3710,6 +3721,15 @@ function showChapter(i){
   // The chapter is a back-stack ROOT: drilling into a map node/route from here can step back to it.
   _navStack=[]; _navCurrent={ key:'chapter:'+i, label:_chapterTitle(_CARO.chapters[i],_CARO.partner), render:()=>showChapter(i) };
   const ch=_CARO.chapters[i];
+  const frame=_boltUaeFrame(_CARO.partner,ch);
+  // Desktop #map already excludes the panel. Phones open with the toolbar
+  // above the map and a half-height sheet below it.
+  const fitFrame=()=>{
+    const h=window.innerHeight;
+    _fitCities(frame,window.matchMedia('(max-width:720px)').matches
+      ? {top:Math.min(146,h*.35),right:40,bottom:h*.5+Math.min(32,h*.05),left:40}
+      : {top:105,right:70,bottom:80,left:70});
+  };
   if (ch.kind==='phase'){
     const cur=ch.phase;
     const rids=_cumulativePhaseRouteIds(_CARO.partner, cur);
@@ -3720,12 +3740,14 @@ function showChapter(i){
     // route_ids are re-linked at source (NOTES-FOR-TASKLET). Multi-city phases keep route-level framing.
     const singleCity = _resolvePhaseCities(cur&&cur.cities).length<=1;
     if (cur&&cur.map_focus&&cur.map_focus.camera){ const c=cur.map_focus.camera; map.flyTo({center:[c.lng,c.lat],zoom:c.zoom,duration:1100,essential:true}); }
+    else if (frame?.length) fitFrame();
     else if (!singleCity && rids.length){ _fitRoutes(_routeFeats(rids), 160); }   // frame the phase's actual corridors
     else _fitPhaseCities(cur);
     applyPhaseFocus(cur);
-  } else {                                   // endstate / proof / ask: frame the partner's FULL POTENTIAL
-    applyEndStateFocus(_CARO.partner);        // network (end_state_cities ∪ phases) — not the whole regional
-    _fitEndStateCities(_CARO.partner);        // base map, which was making chapter 1 read as a global view.
+  } else {
+    applyEndStateFocus(_CARO.partner);
+    if (frame?.length) fitFrame();
+    else _fitEndStateCities(_CARO.partner);
   }
   _renderChapter();
   _writeChapterHash();

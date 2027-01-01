@@ -37,6 +37,44 @@ test('exact places and aliases beat every pier, even in dense markets', () => {
   assert.deepEqual(searchPlaces(registry, 'Dubai', 0), []);
 });
 
+test('only the 22 reviewed Sharjah and Ras Al Khaimah dock records move to Dubai', () => {
+  const expected = new Set([
+    'bp-49a2c36d6f', 'bp-cce0a072c3', 'bp-c2df19f089', 'bp-f99d518921', 'bp-57c8f6289a',
+    'bp-03e91b92ac', 'bp-42a15eb6e1', 'bp-e347305e22', 'bp-61326c42fd', 'bp-7f6041734a',
+    'bp-6cd42c3347', 'bp-9d1a155de0', 'bp-3c3b273a9d', 'bp-9a0bd3985d', 'bp-4597769809',
+    'bp-16c51d47bf', 'bp-a8ca9aa242', 'bp-51b88d9d1b', 'bp-f419adfd15', 'bp-ef7241fc40',
+    'bp-bc4a291057', 'bp-71e78b78d1',
+  ]);
+  const sourceById = new Map(features.poi.map(f => [f.properties.id, f]));
+  const changed = stops.filter(s => {
+    const p = sourceById.get(s.id).properties;
+    return ['sharjah-uae', 'ras-al-khaimah-uae'].includes(p.parent_city_id) && s.cityId !== p.parent_city_id;
+  });
+  assert.deepEqual(new Set(changed.map(s => s.id)), expected);
+  for (const stop of changed) {
+    assert.equal(stop.cityId, 'dubai-uae', stop.id);
+    assert.equal(cityByNode[stop.id], 'dubai-uae', stop.id);
+    assert.deepEqual([stop.lng, stop.lat], sourceById.get(stop.id).geometry.coordinates);
+  }
+  assert.equal(first('Al Jaddaf Marine Transport Station 1').cityId, 'dubai-uae');
+  assert.equal(first('Business Bay Marine Transport Station').cityId, 'dubai-uae');
+});
+
+test('a new location, city, ID or visibility state retires a Dubai dock override', () => {
+  const original = features.poi.find(f => f.properties.id === 'bp-42a15eb6e1');
+  function lookup(props = {}, coordinates = original.geometry.coordinates) {
+    const properties = { ...original.properties, ...props };
+    const poi = [{ properties, geometry: { type: 'Point', coordinates } }];
+    return makeRegistry({ city: features.city, priority_city: features.priority_city, poi }, clusters)
+      .cityByNode[properties.id];
+  }
+  assert.equal(lookup(), 'dubai-uae');
+  assert.equal(lookup({}, [55.38, 25.35]), 'sharjah-uae');
+  assert.equal(lookup({ parent_city_id: 'ras-al-khaimah-uae' }), 'ras-al-khaimah-uae');
+  assert.equal(lookup({ id: 'another-dock' }), 'sharjah-uae');
+  assert.equal(lookup({ render_hidden: true }), undefined);
+});
+
 test('all featured cities resolve to one canonical, searchable market', () => {
   const canonical = new Set(cities.map(c => c.id));
   assert.equal(canonical.size, cities.length);

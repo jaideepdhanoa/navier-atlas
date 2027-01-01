@@ -361,6 +361,8 @@ const profile = parseProfile();
 const data = loadData();
 // Render only paths with geometry bound to the current source revision.
 data.ROUTES = scopeRoutes(data.ROUTES);
+// Remapped paths have new distances. Never quote the former route economics.
+for (const {properties:p} of data.ROUTES) if(p.modelled_water) delete data.ROUTE_ECONOMICS[p.id];
 const clusterOrphans = auditClusterOrphans(data);
 if (clusterOrphans.length) {
   console.error(`build-site: ABORT — ${clusterOrphans.length} city node(s) not in any CLUSTERS.member_city_ids (would show as orphan nav chips):`);

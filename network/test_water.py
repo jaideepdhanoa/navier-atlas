@@ -100,7 +100,7 @@ class ManifestTests(unittest.TestCase):
                         self.assertEqual(pins.setdefault(node, xy), xy, key)
             if hub['id'] == 'dubai':
                 self.assertEqual(len(pins), len(hub['stops']))
-                self.assertEqual(pins['al-seef'], [55.3102076, 25.2600179])
+                self.assertEqual(pins['al-seef'], [55.3101473, 25.2603346])
         self.assertEqual(data, {})
 
     @unittest.skipUnless(os.environ.get('NAV_WATER_TEST_TILES'), 'Enable for an offline polygon replay')

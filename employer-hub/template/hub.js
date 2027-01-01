@@ -647,6 +647,8 @@ import { makeNetwork, planTrip } from './planner.mjs';
         toLabel: nodesByKey[leg.to].label, lineId: line.id, lineName: line.name,
         lineColor: line.color, mins: leg.minutes, schematic: segments.some(s => !mapped(s)),
         speedConstrained: segments.some(s => s.speed_constrained),
+        terminalReview: segments.some(s => s.terminal_review),
+        bridgeReview: segments.some(s => s.bridge_review),
       });
     }
     return {
@@ -820,6 +822,8 @@ import { makeNetwork, planTrip } from './planner.mjs';
       <div class="trip-title">${trip.fromLabel} → ${trip.toLabel}</div>
       <p class="trip-sub">${xferNote}</p>
       ${phaseNote}
+      ${trip.steps.some(s => s.terminalReview) ? '<p class="trip-phase-note">Indicative pier · boarding location unconfirmed</p>' : ''}
+      ${trip.steps.some(s => s.bridgeReview) ? '<p class="trip-phase-note">West Crescent bridge · clearance unverified. Times reflect the original service model.</p>' : ''}
       ${trip.schematic ? '<p class="trip-phase-note">Schematic itinerary. Only checked sections appear on the map.</p>' : ''}
       <div class="trip-compare">
         <div class="trip-stat">
@@ -994,6 +998,16 @@ import { makeNetwork, planTrip } from './planner.mjs';
       s.innerHTML = `<i style="background:${line.color}"></i>${line.id}${sun}`;
       legend.appendChild(s);
     });
+    if (service.lines.some(line => line.segments.some(s => s.terminal_review))) {
+      const note = document.createElement('span');
+      note.textContent = 'Indicative pier · boarding location unconfirmed';
+      legend.appendChild(note);
+    }
+    if (service.lines.some(line => line.segments.some(s => s.bridge_review))) {
+      const note = document.createElement('span');
+      note.textContent = 'West Crescent bridge · clearance unverified';
+      legend.appendChild(note);
+    }
     const gaps = service.lines.flatMap(l => l.segments).filter(s => s.schematic).length;
     if (gaps) {
       const note = document.createElement('span');
@@ -1756,7 +1770,7 @@ import { makeNetwork, planTrip } from './planner.mjs';
             ? `<span>${s.drive_min[0]}–${s.drive_min[1]} min driving</span>`
             : '';
         return `<div style="margin-top:10px"><strong>${a} → ${b}</strong>
-        <div class="time-chip"><span><em>${waterMinLabel(s)} modelled${mapped(s) ? (s.mapped_nm ? ' · ' + s.mapped_nm + ' nm mapped' : '') : ' · Schematic only'}</em></span>${drive}</div></div>`;
+        <div class="time-chip"><span><em>${waterMinLabel(s)} modelled${mapped(s) ? (s.mapped_nm ? ' · ' + s.mapped_nm + ' nm mapped' : '') : ' · Schematic only'}</em></span>${drive}</div>${s.terminal_review ? '<p class="trip-phase-note">Indicative pier · boarding location unconfirmed</p>' : ''}${s.bridge_review ? '<p class="trip-phase-note">West Crescent bridge · clearance unverified</p>' : ''}</div>`;
       })
       .join('');
     const trigger = (DATA.locked_numbers && DATA.locked_numbers.launch_trigger_committed_seats) ||
